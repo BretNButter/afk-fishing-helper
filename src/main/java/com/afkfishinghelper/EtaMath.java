@@ -1,0 +1,94 @@
+package com.afkfishinghelper;
+
+import net.runelite.api.Experience;
+
+/**
+ * Pure, client-free estimation maths, kept separate so it can be unit-tested
+ * without a game client.
+ *
+ * <p>Fishing has no fixed lifetime like the Gemstone Crab (whose HP bar drains
+ * on a ~10 minute schedule), so every estimate here is measured from the
+ * current session: catches, XP gained and inventory slots used since the
+ * session started, divided by the elapsed session time.</p>
+ */
+final class EtaMath
+{
+	private EtaMath()
+	{
+	}
+
+	/**
+	 * Minutes until {@code remainingAmount} is consumed at
+	 * {@code ratePerHour}, or {@code null} when there is no usable rate yet
+	 * (no time measured, or a zero/negative rate).
+	 */
+	static Double minutesRemaining(double remainingAmount, double ratePerHour)
+	{
+		if (remainingAmount < 0 || ratePerHour <= 0 || Double.isNaN(ratePerHour))
+		{
+			return null;
+		}
+		if (remainingAmount == 0)
+		{
+			return 0.0;
+		}
+		return remainingAmount / (ratePerHour / 60.0);
+	}
+
+	/**
+	 * XP still needed to reach the next real level, or 0 at the maximum
+	 * virtual level (126).
+	 */
+	static int xpToNextLevel(int currentXp, int currentLevel)
+	{
+		if (currentLevel >= Experience.MAX_VIRT_LEVEL)
+		{
+			return 0;
+		}
+		return Math.max(0, Experience.getXpForLevel(currentLevel + 1) - currentXp);
+	}
+
+	/**
+	 * Heuristic for "the player is dropping what they catch" (Barbarian
+	 * fishing, aerial fishing, ...): catches are happening but the inventory
+	 * is not filling. In that case a time-to-full estimate is meaningless.
+	 */
+	static boolean droppingLikely(int catches, int slotsUsed, long elapsedSeconds)
+	{
+		return catches >= 10 && elapsedSeconds >= 60 && slotsUsed <= 0;
+	}
+
+	/**
+	 * Formats a duration in minutes as {@code 45s}, {@code 12:34} or
+	 * {@code 1:05:20} (h:mm:ss).
+	 */
+	static String formatDuration(double minutes)
+	{
+		if (minutes < 0)
+		{
+			minutes = 0;
+		}
+		if (minutes < 1.0)
+		{
+			return String.format("%.0fs", minutes * 60.0);
+		}
+		long totalSeconds = Math.round(minutes * 60.0);
+		if (totalSeconds < 3600)
+		{
+			return String.format("%d:%02d", totalSeconds / 60, totalSeconds % 60);
+		}
+		return String.format("%d:%02d:%02d", totalSeconds / 3600, (totalSeconds % 3600) / 60, totalSeconds % 60);
+	}
+
+	/**
+	 * Formats a rate such as 1,234/hr without locale-dependent grouping quirks.
+	 */
+	static String formatRate(double perHour)
+	{
+		if (Double.isNaN(perHour) || perHour <= 0)
+		{
+			return "—";
+		}
+		return String.format("%,.0f", Math.round(perHour));
+	}
+}

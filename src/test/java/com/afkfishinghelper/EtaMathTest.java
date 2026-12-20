@@ -1,0 +1,52 @@
+package com.afkfishinghelper;
+
+import net.runelite.api.Experience;
+import org.junit.Test;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+public class EtaMathTest
+{
+	@Test
+	public void minutesRemainingUsesHourlyRate()
+	{
+		// 14 free slots at 28 slots/hr = 30 minutes.
+		assertEquals(Double.valueOf(30.0), EtaMath.minutesRemaining(14, 28));
+	}
+
+	@Test
+	public void minutesRemainingIsNullWithoutRate()
+	{
+		assertNull(EtaMath.minutesRemaining(10, Double.NaN));
+		assertNull(EtaMath.minutesRemaining(10, 0));
+		assertNull(EtaMath.minutesRemaining(10, -5));
+		assertEquals(Double.valueOf(0.0), EtaMath.minutesRemaining(0, 100));
+	}
+
+	@Test
+	public void xpToNextLevelUsesExperienceTable()
+	{
+		assertEquals(Experience.getXpForLevel(2) - 0, EtaMath.xpToNextLevel(0, 1));
+		assertEquals(0, EtaMath.xpToNextLevel(Experience.MAX_SKILL_XP, Experience.MAX_VIRT_LEVEL));
+	}
+
+	@Test
+	public void droppingLikelyNeedsCatchesAndNoInventoryGrowth()
+	{
+		assertTrue(EtaMath.droppingLikely(10, 0, 60));
+		assertFalse(EtaMath.droppingLikely(9, 0, 60));
+		assertFalse(EtaMath.droppingLikely(20, 1, 60));
+		assertFalse(EtaMath.droppingLikely(20, 0, 59));
+	}
+
+	@Test
+	public void formatDurationCoversSecondsMinutesAndHours()
+	{
+		assertEquals("30s", EtaMath.formatDuration(0.5));
+		assertEquals("12:34", EtaMath.formatDuration(12.5667));
+		assertEquals("1:05:20", EtaMath.formatDuration(65.3333));
+	}
+}

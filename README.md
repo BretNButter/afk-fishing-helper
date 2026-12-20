@@ -1,0 +1,104 @@
+# AFK Fishing Helper
+
+A RuneLite plugin that greys the screen while you are fishing — the
+[AFK Crab Helper](https://github.com/1504681/afk-crab-helper) idea, for
+fishing instead of the Gemstone Crab — and estimates how long until you
+need to do something about it.
+
+Display-only: it never clicks, moves, or interacts with the game.
+
+## What it does
+
+- **Grey distraction overlay** — a translucent grey wash covers the whole
+  canvas while you are fishing (after the activation delay), and clears
+  when you stop. Colour and opacity are configurable; grey (128,128,128)
+  at 180 is the default.
+- **Estimated time remaining** — measured live from your current session,
+  not a fixed table:
+  - **Time to Full Inventory** (default) — free slots divided by the
+    rate your inventory is actually filling (slots used per hour).
+  - **Time to Next Level** — XP to the next level divided by your
+    session XP/hr, using the official XP table.
+  - **Time to XP Goal** — session XP still needed to reach your
+    configured goal, divided by XP/hr.
+  - **All Estimates** — full-inventory and next-level estimates together.
+- **Secondary line** — catches, fish/hr, XP/hr, elapsed session time, and
+  free inventory slots.
+- **Low-inventory flash** — the text flashes when you drop to a
+  configurable number of free slots (2 by default), so you notice before
+  you are full.
+
+> Unlike the crab, fishing has no fixed lifetime, so there is nothing
+> exact to count down. The estimate starts as "measuring…" and stabilises
+> after a few catches. If you are *dropping* what you catch (Barbarian
+> fishing, aerial fishing, …) the inventory never fills, so the
+> full-inventory estimate says "dropping (n/a)" — use Next Level or XP
+> Goal instead.
+
+## How detection works
+
+Fishing is detected from the player's animation using the same
+`AnimationID` set as RuneLite's built-in Fishing plugin, bridged over
+gaps between casts by the *Hide Delay*. Catch/XP events
+(`You catch …` chat messages and Fishing `StatChanged` events) start and
+refresh the session counters. The session resets after 5 minutes without
+a catch (configurable).
+
+## Building / running
+
+You need Java 11+ (Temurin recommended) and IntelliJ IDEA Community
+Edition, or just a JDK + Gradle wrapper.
+
+```sh
+# Windows
+gradlew.bat run
+
+# Linux / macOS
+./gradlew run
+```
+
+This launches a development RuneLite client with this plugin loaded.
+Enable **AFK Fishing Helper** in the plugin panel and fish — the overlay
+appears after the activation delay.
+
+Run the unit tests for the estimation maths with:
+
+```sh
+gradlew.bat test   # or ./gradlew test
+```
+
+## Publishing to the Plugin Hub
+
+1. Push this repo to a **public** GitHub repository.
+2. Fork [runelite/plugin-hub](https://github.com/runelite/plugin-hub),
+   add a file under `plugins/` named `afk-fishing-helper` containing:
+   ```
+   repository=https://github.com/<you>/afk-fishing-helper.git
+   commit=<40-character hash of your latest commit>
+   ```
+3. Open a pull request. `runelite-plugin.properties` already sets
+   `build=standard` (no custom dependencies, so review is fast).
+
+## Layout
+
+```
+src/main/java/com/afkfishinghelper/
+  AfkFishingHelperPlugin.java    detection, session counters, ETA logic
+  AfkFishingHelperOverlay.java   grey full-canvas overlay + centred text
+  AfkFishingHelperConfig.java    plugin settings panel
+  EtaMath.java                   pure estimation maths (unit-tested)
+src/test/java/com/afkfishinghelper/
+  AfkFishingHelperPluginTest.java  dev-client launcher (gradlew run)
+  EtaMathTest.java
+```
+
+## Credits
+
+Detection/animation approach follows RuneLite's built-in Fishing plugin;
+the grey full-screen overlay and activation/hide-delay pattern follow
+[AFK Crab Helper](https://github.com/1504681/afk-crab-helper) by
+1504681.
+
+## License
+
+BSD 2-Clause License — see [LICENSE](LICENSE).
