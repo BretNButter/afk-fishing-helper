@@ -115,6 +115,18 @@ public interface AfkFishingHelperConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "keepInventoryVisible",
+		name = "Keep inventory visible",
+		description = "Don't dim the inventory panel while fishing, so you can see and use your inventory. Turn off to dim the whole screen.",
+		section = appearanceSection,
+		position = 2
+	)
+	default boolean keepInventoryVisible()
+	{
+		return true;
+	}
+
+	@ConfigItem(
 		keyName = "fontFamily",
 		name = "Font Family",
 		description = "Font family for the overlay text",

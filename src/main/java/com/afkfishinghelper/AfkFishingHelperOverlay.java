@@ -5,9 +5,12 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import javax.inject.Inject;
 import net.runelite.api.Client;
+import net.runelite.api.widgets.Widget;
+import net.runelite.api.widgets.WidgetInfo;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
@@ -49,17 +52,22 @@ public class AfkFishingHelperOverlay extends Overlay
 
 		if (showing)
 		{
-			// Translucent grey wash over the whole canvas, like the
-			// crab helper's black wash — it hides distractions without
+			// Translucent grey wash over the canvas, like the crab
+			// helper's black wash — it hides distractions without
 			// touching the game itself. (A true per-pixel desaturation
 			// of the game view is not possible from an overlay.)
+			// When "Keep inventory visible" is on, the inventory panel
+			// is left undimmed so it can be seen and used.
 			Color overlayColor = config.overlayColor();
 			graphics.setColor(new Color(
 				overlayColor.getRed(),
 				overlayColor.getGreen(),
 				overlayColor.getBlue(),
 				config.overlayOpacity()));
-			graphics.fillRect(0, 0, screenWidth, screenHeight);
+			for (Rectangle rect : EtaMath.washRects(screenWidth, screenHeight, inventoryBounds()))
+			{
+				graphics.fillRect(rect.x, rect.y, rect.width, rect.height);
+			}
 		}
 
 		if (flashing && plugin.isSpotGoneFlashOn())
@@ -77,6 +85,34 @@ public class AfkFishingHelperOverlay extends Overlay
 
 		renderText(graphics, screenWidth, screenHeight);
 		return new Dimension(screenWidth, screenHeight);
+	}
+
+	/** Canvas bounds of the inventory panel, or null if it is not shown. */
+	private Rectangle inventoryBounds()
+	{
+		if (!config.keepInventoryVisible())
+		{
+			return null;
+		}
+		Widget[] candidates =
+		{
+			client.getWidget(WidgetInfo.INVENTORY),
+			client.getWidget(WidgetInfo.FIXED_VIEWPORT_INVENTORY_CONTAINER),
+			client.getWidget(WidgetInfo.RESIZABLE_VIEWPORT_INVENTORY_CONTAINER),
+			client.getWidget(WidgetInfo.RESIZABLE_VIEWPORT_BOTTOM_LINE_INVENTORY_CONTAINER)
+		};
+		for (Widget widget : candidates)
+		{
+			if (widget != null && !widget.isHidden())
+			{
+				Rectangle bounds = widget.getBounds();
+				if (bounds != null && bounds.width > 0 && bounds.height > 0)
+				{
+					return bounds;
+				}
+			}
+		}
+		return null;
 	}
 
 	private void renderText(Graphics2D graphics, int canvasWidth, int canvasHeight)

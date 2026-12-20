@@ -1,5 +1,6 @@
 package com.afkfishinghelper;
 
+import java.awt.Rectangle;
 import net.runelite.api.Experience;
 import net.runelite.api.Item;
 import org.junit.Test;
@@ -51,6 +52,35 @@ public class EtaMathTest
 		assertEquals(2, EtaMath.freeSlotsFromSlotItems(slots));
 		assertEquals(-1, EtaMath.freeSlotsFromSlotItems(null));
 		assertEquals(0, EtaMath.freeSlotsFromSlotItems(new Item[]{new Item(1, 1)}));
+	}
+
+	@Test
+	public void washRectsWithoutHoleCoversWholeCanvas()
+	{
+		Rectangle[] rects = EtaMath.washRects(800, 600, null);
+		assertEquals(1, rects.length);
+		assertEquals(new Rectangle(0, 0, 800, 600), rects[0]);
+	}
+
+	@Test
+	public void washRectsWithHoleLeavesHoleUndimmed()
+	{
+		Rectangle[] rects = EtaMath.washRects(800, 600, new Rectangle(600, 100, 200, 400));
+		int covered = 0;
+		for (Rectangle rect : rects)
+		{
+			assertFalse(rect.intersects(new Rectangle(600, 100, 200, 400)));
+			covered += rect.width * rect.height;
+		}
+		// Whole canvas minus the hole.
+		assertEquals(800 * 600 - 200 * 400, covered);
+	}
+
+	@Test
+	public void washRectsWithHoleCoveringCanvasReturnsNothing()
+	{
+		assertEquals(0, EtaMath.washRects(800, 600, new Rectangle(0, 0, 800, 600)).length);
+		assertEquals(0, EtaMath.washRects(0, 600, null).length);
 	}
 
 	@Test

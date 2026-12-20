@@ -1,5 +1,8 @@
 package com.afkfishinghelper;
 
+import java.awt.Rectangle;
+import java.util.ArrayList;
+import java.util.List;
 import net.runelite.api.Experience;
 import net.runelite.api.Item;
 
@@ -79,6 +82,53 @@ final class EtaMath
 			return String.format("%d:%02d", totalSeconds / 60, totalSeconds % 60);
 		}
 		return String.format("%d:%02d:%02d", totalSeconds / 3600, (totalSeconds % 3600) / 60, totalSeconds % 60);
+	}
+
+	/**
+	 * Rectangles covering a {@code width x height} canvas with a
+	 * rectangular hole (e.g. the inventory panel) left undimmed.
+	 * Returns one full-canvas rectangle when there is no hole, and
+	 * no rectangles when the hole covers everything.
+	 */
+	static Rectangle[] washRects(int width, int height, Rectangle hole)
+	{
+		List<Rectangle> rects = new ArrayList<>();
+		if (width <= 0 || height <= 0)
+		{
+			return rects.toArray(new Rectangle[0]);
+		}
+		if (hole == null || hole.width <= 0 || hole.height <= 0)
+		{
+			rects.add(new Rectangle(0, 0, width, height));
+			return rects.toArray(new Rectangle[0]);
+		}
+		int x = Math.max(0, hole.x);
+		int y = Math.max(0, hole.y);
+		int right = Math.min(width, hole.x + hole.width);
+		int bottom = Math.min(height, hole.y + hole.height);
+		if (right <= x || bottom <= y)
+		{
+			// Hole lies entirely outside the canvas.
+			rects.add(new Rectangle(0, 0, width, height));
+			return rects.toArray(new Rectangle[0]);
+		}
+		if (y > 0)
+		{
+			rects.add(new Rectangle(0, 0, width, y));
+		}
+		if (bottom < height)
+		{
+			rects.add(new Rectangle(0, bottom, width, height - bottom));
+		}
+		if (x > 0)
+		{
+			rects.add(new Rectangle(0, y, x, bottom - y));
+		}
+		if (right < width)
+		{
+			rects.add(new Rectangle(right, y, width - right, bottom - y));
+		}
+		return rects.toArray(new Rectangle[0]);
 	}
 
 	/**
