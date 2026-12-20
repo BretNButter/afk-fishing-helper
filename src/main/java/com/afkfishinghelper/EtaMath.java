@@ -1,6 +1,7 @@
 package com.afkfishinghelper;
 
 import net.runelite.api.Experience;
+import net.runelite.api.Item;
 
 /**
  * Pure, client-free estimation maths, kept separate so it can be unit-tested
@@ -78,6 +79,30 @@ final class EtaMath
 			return String.format("%d:%02d", totalSeconds / 60, totalSeconds % 60);
 		}
 		return String.format("%d:%02d:%02d", totalSeconds / 3600, (totalSeconds % 3600) / 60, totalSeconds % 60);
+	}
+
+	/**
+	 * Free slots in a slot-by-slot inventory snapshot. A slot is free
+	 * when it is {@code null} or holds id -1; a stack (quantity &gt; 1)
+	 * still occupies exactly one slot. Counting slots directly avoids
+	 * relying on {@code ItemContainer.size()}/{@code count()}, whose
+	 * meaning is ambiguous in practice.
+	 */
+	static int freeSlotsFromSlotItems(Item[] slotItems)
+	{
+		if (slotItems == null)
+		{
+			return -1;
+		}
+		int filled = 0;
+		for (Item item : slotItems)
+		{
+			if (item != null && item.getId() != -1)
+			{
+				filled++;
+			}
+		}
+		return Math.max(0, slotItems.length - filled);
 	}
 
 	/**

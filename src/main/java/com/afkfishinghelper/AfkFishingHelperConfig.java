@@ -189,6 +189,56 @@ public interface AfkFishingHelperConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "enableSpotGoneFlash",
+		name = "Enable Spot Gone Flash",
+		description = "Flash the whole screen when the fishing spot you are at disappears or moves away",
+		section = alertSection,
+		position = 2
+	)
+	default boolean enableSpotGoneFlash()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "spotFlashDuration",
+		name = "Spot Gone Flash Duration (seconds)",
+		description = "How long to flash the screen after a fishing spot disappears or moves away",
+		section = alertSection,
+		position = 3
+	)
+	@Range(min = 1, max = 30)
+	default int spotFlashDuration()
+	{
+		return 5;
+	}
+
+	@ConfigItem(
+		keyName = "spotFlashColor",
+		name = "Spot Gone Flash Color",
+		description = "Color of the full-screen flash when a fishing spot disappears or moves away",
+		section = alertSection,
+		position = 4
+	)
+	default Color spotFlashColor()
+	{
+		return Color.RED;
+	}
+
+	@ConfigItem(
+		keyName = "spotFlashOpacity",
+		name = "Spot Gone Flash Opacity",
+		description = "Opacity of the full-screen flash when a fishing spot disappears or moves away (0-255)",
+		section = alertSection,
+		position = 5
+	)
+	@Range(min = 0, max = 255)
+	default int spotFlashOpacity()
+	{
+		return 140;
+	}
+
+	@ConfigItem(
 		keyName = "activationDelay",
 		name = "Activation Delay",
 		description = "Seconds to wait after fishing starts before showing the overlay",
@@ -204,14 +254,14 @@ public interface AfkFishingHelperConfig extends Config
 	@ConfigItem(
 		keyName = "hideDelay",
 		name = "Hide Delay",
-		description = "Seconds to wait after fishing stops before hiding the overlay. Bridges the gaps between casts.",
+		description = "Seconds to wait after losing the fishing spot before hiding the overlay. Bridges brief target flickers; a full inventory hides immediately instead.",
 		section = timingSection,
 		position = 1
 	)
 	@Range(min = 0, max = 30)
 	default int hideDelay()
 	{
-		return 8;
+		return 2;
 	}
 
 	@ConfigItem(

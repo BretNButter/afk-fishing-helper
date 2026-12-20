@@ -15,6 +15,8 @@ import net.runelite.api.Experience;
 import net.runelite.api.GameState;
 import net.runelite.api.InventoryID;
 import net.runelite.api.Item;
+import net.runelite.api.NPC;
+import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.ItemContainer;
 import net.runelite.api.ItemID;
 import net.runelite.api.Player;
@@ -23,8 +25,8 @@ import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.InteractingChanged;
+import net.runelite.api.events.NpcDespawned;
 import net.runelite.api.events.StatChanged;
-import net.runelite.api.gameval.AnimationID;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.plugins.Plugin;
@@ -34,7 +36,7 @@ import net.runelite.client.ui.overlay.OverlayManager;
 /**
  * Greys the screen while fishing (the AFK Crab Helper idea, for fishing)
  * and estimates how long until the inventory fills, the next level, or a
- * configured XP goal — measured live from the current session.
+ * configured XP goal â€” measured live from the current session.
  *
  * <p>Display-only: it never clicks, moves, or interacts with the game.</p>
  */
@@ -46,48 +48,12 @@ import net.runelite.client.ui.overlay.OverlayManager;
 )
 public class AfkFishingHelperPlugin extends Plugin
 {
-	// Same animation set the core Fishing plugin uses to recognise fishing.
-	private static final Set<Integer> FISHING_ANIMATIONS = ImmutableSet.of(
-		AnimationID.HUMAN_HARPOON_BARBED,
-		AnimationID.BRUT_PLAYER_HAND_FISHING_END_BLANK,
-		AnimationID.BRUT_PLAYER_HAND_FISHING_END_SHARK_2,
-		AnimationID.BRUT_PLAYER_HAND_FISHING_END_SHARK_1,
-		AnimationID.BRUT_PLAYER_HAND_FISHING_END_SWORDFISH_1,
-		AnimationID.BRUT_PLAYER_HAND_FISHING_END_SWORDFISH_2,
-		AnimationID.BRUT_PLAYER_HAND_FISHING_END_TUNA_1,
-		AnimationID.BRUT_PLAYER_HAND_FISHING_END_TUNA_2,
-		AnimationID.BRUT_PLAYER_HAND_FISHING_START,
-		AnimationID.BRUT_PLAYER_HAND_FISHING_READY,
-		AnimationID.HUMAN_LARGENET,
-		AnimationID.HUMAN_LOBSTER,
-		AnimationID.HUMAN_HARPOON_CRYSTAL,
-		AnimationID.HUMAN_HARPOON_DRAGON,
-		AnimationID.HUMAN_HARPOON_TRAILBLAZER_NO_INFERNAL,
-		AnimationID.HUMAN_HARPOON,
-		AnimationID.HUMAN_HARPOON_INFERNAL,
-		AnimationID.HUMAN_HARPOON_TRAILBLAZER,
-		AnimationID.HUMAN_HARPOON_TRAILBLAZER_RELOADED,
-		AnimationID.HUMAN_HARPOON_LEAGUE_TRAILBLAZER,
-		AnimationID.HUMAN_HARPOON_TRAILBLAZER_RELOADED_NO_INFERNAL,
-		AnimationID.HUMAN_OCTOPUS_POT,
-		AnimationID.HUMAN_SMALLNET,
-		AnimationID.HUMAN_FISHING_CASTING,
-		AnimationID.HUMAN_FISH_ONSPOT,
-		AnimationID.HUMAN_FISHING_CASTING_PEARL,
-		AnimationID.HUMAN_FISHING_CASTING_PEARL_FLY,
-		AnimationID.HUMAN_FISHING_CASTING_PEARL_BRUT,
-		AnimationID.HUMAN_FISH_ONSPOT_PEARL,
-		AnimationID.HUMAN_FISH_ONSPOT_PEARL_FLY,
-		AnimationID.HUMAN_FISH_ONSPOT_PEARL_BRUT,
-		AnimationID.HUMAN_FISHING_CASTING_PEARL_OILY,
-		AnimationID.HUMAN_FISHING_ONSPOT_BRUT
-	);
-
 	// Same catch pattern the core Fishing plugin uses.
 	private static final Pattern FISHING_CATCH_REGEX = Pattern.compile(
 		"You catch (?:a|an|some) |Your cormorant returns with its catch\\.|You catch .* Karambwanji");
 
 	private static final int MIN_SESSION_SECONDS = 30;
+	private static final int INVENTORY_CAPACITY = 28;
 
 	// Fish barrel (25582) and its open form (25584), plus the equipable
 	// fish sack barrel (25585) and its open form (25587, cape slot).
@@ -116,6 +82,7 @@ public class AfkFishingHelperPlugin extends Plugin
 
 	private boolean fishing;
 	private long lastFishingTime;
+	private WorldPoint lastFishingLocation;
 	private long overlayStartTime;
 	private Instant lastCatchTime;
 
@@ -125,6 +92,13 @@ public class AfkFishingHelperPlugin extends Plugin
 	private int sessionStartFreeSlots;
 	private int catches;
 	private int lastSeenFishingXp = -1;
+
+	// The fishing spot NPC currently targeted, and where it was when
+	// first targeted. Losing it (despawned, or moved away) while
+	// fishing triggers the spot-gone flash.
+	private NPC currentSpot;
+	private WorldPoint currentSpotLocation;
+	private long spotFlashUntil;
 
 	// Fish barrel fill for this session (0-28). The barrel only fills
 	// while open, so this is only ever increased when it is open.
@@ -150,7 +124,10 @@ public class AfkFishingHelperPlugin extends Plugin
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged event)
 	{
-		if (event.getGameState() == GameState.LOGIN_SCREEN
+		// Fresh state on every login: a previous session (or a stale
+		// fishing timestamp) must never light the overlay on login.
+		if (event.getGameState() == GameState.LOGGED_IN
+			|| event.getGameState() == GameState.LOGIN_SCREEN
 			|| event.getGameState() == GameState.CONNECTION_LOST)
 		{
 			resetAll();
@@ -166,15 +143,33 @@ public class AfkFishingHelperPlugin extends Plugin
 			return;
 		}
 
-		boolean animating = FISHING_ANIMATIONS.contains(localPlayer.getAnimation());
-		if (animating)
+		// Spot-based detection only: no animation checks. The dimmed
+		// screen activates when the player is targeting a fishing spot
+		// NPC, and goes away as soon as they stop (or are full). The
+		// hide delay only bridges brief target flickers while still
+		// fishing; a full inventory hides it immediately.
+		Actor target = localPlayer.getInteracting();
+		boolean atFishingSpot = target instanceof NPC
+			&& target.getName() != null
+			&& target.getName().contains("Fishing spot");
+		if (atFishingSpot)
 		{
 			lastFishingTime = System.currentTimeMillis();
+			lastFishingLocation = localPlayer.getWorldLocation();
+		}
+		else if (lastFishingLocation != null
+			&& !lastFishingLocation.equals(localPlayer.getWorldLocation()))
+		{
+			// Walked away from the spot: interrupted, not a flicker.
+			lastFishingTime = 0;
 		}
 
-		boolean nowFishing = animating
+		boolean full = totalRemainingSlots() == 0;
+		boolean nowFishing = !full && (atFishingSpot
 			|| (lastFishingTime > 0
-				&& System.currentTimeMillis() - lastFishingTime <= config.hideDelay() * 1000L);
+				&& System.currentTimeMillis() - lastFishingTime <= config.hideDelay() * 1000L));
+
+		trackFishingSpot(target, nowFishing);
 
 		if (nowFishing && !fishing)
 		{
@@ -201,10 +196,106 @@ public class AfkFishingHelperPlugin extends Plugin
 			return;
 		}
 		Actor target = event.getTarget();
-		if (target != null && target.getName() != null && target.getName().contains("Fishing spot"))
+		if (target instanceof NPC && target.getName() != null && target.getName().contains("Fishing spot"))
 		{
 			lastFishingTime = System.currentTimeMillis();
+			if (currentSpot != target)
+			{
+				currentSpot = (NPC) target;
+				currentSpotLocation = currentSpot.getWorldLocation();
+			}
 		}
+	}
+
+	@Subscribe
+	public void onNpcDespawned(NpcDespawned event)
+	{
+		NPC npc = event.getNpc();
+		if (npc == currentSpot)
+		{
+			triggerSpotGone();
+		}
+		else if (npc.getName() != null && npc.getName().contains("Fishing spot")
+			&& lastFishingTime > 0
+			&& System.currentTimeMillis() - lastFishingTime <= config.hideDelay() * 1000L)
+		{
+			// Despawned between GameTicks, before we re-tracked it.
+			triggerSpotGone();
+		}
+	}
+
+	/**
+	 * Remembers the targeted spot, and flashes when it disappears
+	 * (despawned from the world) or moves away from where it was
+	 * first targeted while the player was fishing at it.
+	 */
+	private void trackFishingSpot(Actor target, boolean nowFishing)
+	{
+		if (target instanceof NPC && target.getName() != null && target.getName().contains("Fishing spot"))
+		{
+			if (currentSpot != target)
+			{
+				currentSpot = (NPC) target;
+				currentSpotLocation = currentSpot.getWorldLocation();
+			}
+			return;
+		}
+
+		if (currentSpot == null)
+		{
+			return;
+		}
+
+		// No longer targeting the spot. Only flash if we were actually
+		// fishing at it, not if the player simply walked away.
+		boolean wasFishingRecently = nowFishing
+			|| (lastFishingTime > 0
+				&& System.currentTimeMillis() - lastFishingTime <= config.hideDelay() * 1000L);
+		if (!wasFishingRecently)
+		{
+			currentSpot = null;
+			currentSpotLocation = null;
+			return;
+		}
+		if (!client.getNpcs().contains(currentSpot))
+		{
+			triggerSpotGone();
+			return;
+		}
+		WorldPoint now = currentSpot.getWorldLocation();
+		if (currentSpotLocation != null && now != null && !now.equals(currentSpotLocation))
+		{
+			triggerSpotGone();
+		}
+		else
+		{
+			// Spot is still where we left it: we stopped targeting it
+			// deliberately, so don't flash.
+			currentSpot = null;
+			currentSpotLocation = null;
+		}
+	}
+
+	private void triggerSpotGone()
+	{
+		currentSpot = null;
+		currentSpotLocation = null;
+		if (!config.enableSpotGoneFlash())
+		{
+			return;
+		}
+		spotFlashUntil = System.currentTimeMillis() + config.spotFlashDuration() * 1000L;
+		log.info("Fishing spot gone - flashing for {}s", config.spotFlashDuration());
+	}
+
+	public boolean isSpotGoneFlashing()
+	{
+		return System.currentTimeMillis() < spotFlashUntil;
+	}
+
+	public boolean isSpotGoneFlashOn()
+	{
+		return isSpotGoneFlashing() && (System.currentTimeMillis() / 500) % 2 == 0;
 	}
 
 	@Subscribe
@@ -269,7 +360,11 @@ public class AfkFishingHelperPlugin extends Plugin
 	{
 		fishing = false;
 		lastFishingTime = 0;
+		lastFishingLocation = null;
 		overlayStartTime = 0;
+		currentSpot = null;
+		currentSpotLocation = null;
+		spotFlashUntil = 0;
 		resetSession();
 	}
 
@@ -277,8 +372,10 @@ public class AfkFishingHelperPlugin extends Plugin
 
 	public boolean isShowingOverlay()
 	{
-		if (!fishing)
+		if (!fishing || totalRemainingSlots() == 0)
 		{
+			// Full (inventory + open barrel): hide immediately so the
+			// player can see and interact, don't wait out the delay.
 			return false;
 		}
 		return System.currentTimeMillis() - overlayStartTime >= config.activationDelay() * 1000L;
@@ -298,7 +395,7 @@ public class AfkFishingHelperPlugin extends Plugin
 	{
 		if (sessionStartTime == null)
 		{
-			return "Fishing…";
+			return "Fishingâ€¦";
 		}
 
 		switch (config.displayMode())
@@ -310,7 +407,7 @@ public class AfkFishingHelperPlugin extends Plugin
 				return "XP goal: " + etaText(Math.max(0, config.xpGoal() - sessionXpGain()), xpPerHour());
 			case ALL:
 				return "Full: " + timeToFullText()
-					+ "  ·  Next level: " + etaText(EtaMath.xpToNextLevel(
+					+ "  Â·  Next level: " + etaText(EtaMath.xpToNextLevel(
 						client.getSkillExperience(Skill.FISHING), client.getRealSkillLevel(Skill.FISHING)), xpPerHour());
 			case TIME_TO_FULL:
 			default:
@@ -325,15 +422,15 @@ public class AfkFishingHelperPlugin extends Plugin
 			return null;
 		}
 		int free = freeSlots();
-		String text = String.format("Caught: %d  ·  %s/hr  ·  %s XP/hr  ·  %s  ·  Free: %s",
+		String text = String.format("Caught: %d  Â·  %s/hr  Â·  %s XP/hr  Â·  %s  Â·  Free: %s",
 			catches,
 			EtaMath.formatRate(catchesPerHour()) + " fish",
 			EtaMath.formatRate(xpPerHour()),
 			elapsedText(),
-			free >= 0 ? Integer.toString(free) : "—");
+			free >= 0 ? Integer.toString(free) : "â€”");
 		if (hasBarrel())
 		{
-			text += String.format("  ·  Barrel: %d/%d (%s)",
+			text += String.format("  Â·  Barrel: %d/%d (%s)",
 				barrelFishCount, BARREL_CAPACITY, isBarrelOpen() ? "open" : "closed");
 		}
 		return text;
@@ -348,25 +445,30 @@ public class AfkFishingHelperPlugin extends Plugin
 			return "done";
 		}
 		Double minutes = EtaMath.minutesRemaining(remaining, ratePerHour);
-		return minutes == null ? "measuring…" : EtaMath.formatDuration(minutes);
+		return minutes == null ? "measuringâ€¦" : EtaMath.formatDuration(minutes);
 	}
 
 	/**
 	 * Free slots left, or -1 if the inventory is not readable yet.
 	 *
-	 * <p>Use {@code size() - count()}: {@code size()} includes empty slots
-	 * (28 for the player inventory) while {@code count()} is the number of
-	 * filled slots. {@code getItems()} only returns filled slots, so it
-	 * can never be used to count empty ones.</p>
+	 * <p>Counted slot by slot ({@code getItem(0..27)}), not via
+	 * {@code size() - count()} or {@code getItems()} (which only
+	 * returns filled slots) — both gave wrong counts in practice.
+	 * A stack still occupies exactly one slot.</p>
 	 */
 	private int freeSlots()
 	{
 		ItemContainer container = client.getItemContainer(InventoryID.INVENTORY);
-		if (container == null || container.size() <= 0)
+		if (container == null)
 		{
 			return -1;
 		}
-		return Math.max(0, container.size() - container.count());
+		Item[] slotItems = new Item[INVENTORY_CAPACITY];
+		for (int slot = 0; slot < INVENTORY_CAPACITY; slot++)
+		{
+			slotItems[slot] = container.getItem(slot);
+		}
+		return EtaMath.freeSlotsFromSlotItems(slotItems);
 	}
 
 	/** True if a fish barrel / fish sack barrel is carried or worn. */
@@ -504,7 +606,7 @@ public class AfkFishingHelperPlugin extends Plugin
 		int free = freeSlots();
 		if (free < 0)
 		{
-			return 1; // unreadable: fall through to "measuring…"
+			return 1; // unreadable: fall through to "measuringâ€¦"
 		}
 		if (isBarrelOpen() && barrelFishCount < BARREL_CAPACITY)
 		{

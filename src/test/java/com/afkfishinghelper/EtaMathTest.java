@@ -1,6 +1,7 @@
 package com.afkfishinghelper;
 
 import net.runelite.api.Experience;
+import net.runelite.api.Item;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -40,6 +41,16 @@ public class EtaMathTest
 		assertFalse(EtaMath.droppingLikely(9, 0, 60));
 		assertFalse(EtaMath.droppingLikely(20, 1, 60));
 		assertFalse(EtaMath.droppingLikely(20, 0, 59));
+	}
+
+	@Test
+	public void freeSlotsFromSlotItemsCountsSlotsNotQuantities()
+	{
+		// null and id -1 are empty; a stack of 100 is still one slot.
+		Item[] slots = {null, new Item(-1, 0), new Item(123, 100), new Item(456, 1)};
+		assertEquals(2, EtaMath.freeSlotsFromSlotItems(slots));
+		assertEquals(-1, EtaMath.freeSlotsFromSlotItems(null));
+		assertEquals(0, EtaMath.freeSlotsFromSlotItems(new Item[]{new Item(1, 1)}));
 	}
 
 	@Test

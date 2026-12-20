@@ -33,7 +33,9 @@ public class AfkFishingHelperOverlay extends Overlay
 	@Override
 	public Dimension render(Graphics2D graphics)
 	{
-		if (!plugin.isShowingOverlay())
+		boolean showing = plugin.isShowingOverlay();
+		boolean flashing = plugin.isSpotGoneFlashing();
+		if (!showing && !flashing)
 		{
 			return null;
 		}
@@ -45,17 +47,33 @@ public class AfkFishingHelperOverlay extends Overlay
 			return null;
 		}
 
-		// Translucent grey wash over the whole canvas, like the crab
-		// helper's black wash — it hides distractions without touching
-		// the game itself. (A true per-pixel desaturation of the game
-		// view is not possible from an overlay.)
-		Color overlayColor = config.overlayColor();
-		graphics.setColor(new Color(
-			overlayColor.getRed(),
-			overlayColor.getGreen(),
-			overlayColor.getBlue(),
-			config.overlayOpacity()));
-		graphics.fillRect(0, 0, screenWidth, screenHeight);
+		if (showing)
+		{
+			// Translucent grey wash over the whole canvas, like the
+			// crab helper's black wash — it hides distractions without
+			// touching the game itself. (A true per-pixel desaturation
+			// of the game view is not possible from an overlay.)
+			Color overlayColor = config.overlayColor();
+			graphics.setColor(new Color(
+				overlayColor.getRed(),
+				overlayColor.getGreen(),
+				overlayColor.getBlue(),
+				config.overlayOpacity()));
+			graphics.fillRect(0, 0, screenWidth, screenHeight);
+		}
+
+		if (flashing && plugin.isSpotGoneFlashOn())
+		{
+			// Full-screen flash on top of the grey wash (or alone,
+			// once the grey wash has hidden itself).
+			Color flashColor = config.spotFlashColor();
+			graphics.setColor(new Color(
+				flashColor.getRed(),
+				flashColor.getGreen(),
+				flashColor.getBlue(),
+				config.spotFlashOpacity()));
+			graphics.fillRect(0, 0, screenWidth, screenHeight);
+		}
 
 		renderText(graphics, screenWidth, screenHeight);
 		return new Dimension(screenWidth, screenHeight);
@@ -69,14 +87,15 @@ public class AfkFishingHelperOverlay extends Overlay
 		String fontName = config.fontFamily().getJavaFontName();
 		int fontStyle = config.fontStyle().getJavaFontStyle();
 
-		String primary = plugin.getPrimaryText();
+		boolean flashing = plugin.isSpotGoneFlashing();
+		String primary = flashing ? "Fishing spot gone!" : plugin.getPrimaryText();
 		if (primary != null)
 		{
 			drawCentred(graphics, primary, canvasWidth, canvasHeight / 2,
-				new Font(fontName, fontStyle, config.fontSize()), mainTextColor());
+				new Font(fontName, fontStyle, config.fontSize()), flashing ? Color.WHITE : mainTextColor());
 		}
 
-		String secondary = plugin.getSecondaryText();
+		String secondary = flashing ? null : plugin.getSecondaryText();
 		if (secondary != null)
 		{
 			int secondarySize = Math.max(12, config.fontSize() * 2 / 3);
@@ -90,6 +109,10 @@ public class AfkFishingHelperOverlay extends Overlay
 
 	private Color mainTextColor()
 	{
+		if (plugin.isSpotGoneFlashing())
+		{
+			return Color.WHITE;
+		}
 		if (plugin.shouldFlash())
 		{
 			// Flash every 500ms, like the crab helper's low-HP alert.
