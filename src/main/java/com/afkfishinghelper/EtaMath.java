@@ -59,7 +59,7 @@ final class EtaMath
 	 */
 	static boolean droppingLikely(int catches, int slotsUsed, long elapsedSeconds)
 	{
-		return catches >= 10 && elapsedSeconds >= 60 && slotsUsed <= 0;
+		return catches >= 5 && elapsedSeconds >= 20 && slotsUsed <= 0;
 	}
 
 	/**
@@ -162,7 +162,7 @@ final class EtaMath
 	{
 		if (Double.isNaN(perHour) || perHour <= 0)
 		{
-			return "—";
+			return "-";
 		}
 		return String.format("%,d", Math.round(perHour));
 	}

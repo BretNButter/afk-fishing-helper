@@ -36,7 +36,7 @@ import net.runelite.client.ui.overlay.OverlayManager;
 /**
  * Greys the screen while fishing (the AFK Crab Helper idea, for fishing)
  * and estimates how long until the inventory fills, the next level, or a
- * configured XP goal â€” measured live from the current session.
+ * configured XP goal - measured live from the current session.
  *
  * <p>Display-only: it never clicks, moves, or interacts with the game.</p>
  */
@@ -52,7 +52,7 @@ public class AfkFishingHelperPlugin extends Plugin
 	private static final Pattern FISHING_CATCH_REGEX = Pattern.compile(
 		"You catch (?:a|an|some) |Your cormorant returns with its catch\\.|You catch .* Karambwanji");
 
-	private static final int MIN_SESSION_SECONDS = 30;
+	private static final int MIN_SESSION_SECONDS = 10;
 	private static final int INVENTORY_CAPACITY = 28;
 
 	// Fish barrel (25582) and its open form (25584), plus the equipable
@@ -301,7 +301,9 @@ public class AfkFishingHelperPlugin extends Plugin
 	@Subscribe
 	public void onChatMessage(ChatMessage event)
 	{
-		if (event.getType() != ChatMessageType.GAMEMESSAGE || event.getMessage() == null)
+		// Catch messages arrive as SPAM, not GAMEMESSAGE (verified
+		// against the core Fishing plugin and the client log).
+		if (event.getType() != ChatMessageType.SPAM || event.getMessage() == null)
 		{
 			return;
 		}
@@ -395,7 +397,7 @@ public class AfkFishingHelperPlugin extends Plugin
 	{
 		if (sessionStartTime == null)
 		{
-			return "Fishingâ€¦";
+			return "Fishing...";
 		}
 
 		switch (config.displayMode())
@@ -407,7 +409,7 @@ public class AfkFishingHelperPlugin extends Plugin
 				return "XP goal: " + etaText(Math.max(0, config.xpGoal() - sessionXpGain()), xpPerHour());
 			case ALL:
 				return "Full: " + timeToFullText()
-					+ "  Â·  Next level: " + etaText(EtaMath.xpToNextLevel(
+				+ "  |  Next level: " + etaText(EtaMath.xpToNextLevel(
 						client.getSkillExperience(Skill.FISHING), client.getRealSkillLevel(Skill.FISHING)), xpPerHour());
 			case TIME_TO_FULL:
 			default:
@@ -422,15 +424,15 @@ public class AfkFishingHelperPlugin extends Plugin
 			return null;
 		}
 		int free = freeSlots();
-		String text = String.format("Caught: %d  Â·  %s/hr  Â·  %s XP/hr  Â·  %s  Â·  Free: %s",
+		String text = String.format("Caught: %d  |  %s/hr  |  %s XP/hr  |  %s  |  Free: %s",
 			catches,
 			EtaMath.formatRate(catchesPerHour()) + " fish",
 			EtaMath.formatRate(xpPerHour()),
 			elapsedText(),
-			free >= 0 ? Integer.toString(free) : "â€”");
+			free >= 0 ? Integer.toString(free) : "-");
 		if (hasBarrel())
 		{
-			text += String.format("  Â·  Barrel: %d/%d (%s)",
+			text += String.format("  |  Barrel: %d/%d (%s)",
 				barrelFishCount, BARREL_CAPACITY, isBarrelOpen() ? "open" : "closed");
 		}
 		return text;
@@ -445,7 +447,7 @@ public class AfkFishingHelperPlugin extends Plugin
 			return "done";
 		}
 		Double minutes = EtaMath.minutesRemaining(remaining, ratePerHour);
-		return minutes == null ? "measuringâ€¦" : EtaMath.formatDuration(minutes);
+		return minutes == null ? "measuring..." : EtaMath.formatDuration(minutes);
 	}
 
 	/**
@@ -453,7 +455,7 @@ public class AfkFishingHelperPlugin extends Plugin
 	 *
 	 * <p>Counted slot by slot ({@code getItem(0..27)}), not via
 	 * {@code size() - count()} or {@code getItems()} (which only
-	 * returns filled slots) — both gave wrong counts in practice.
+	 * returns filled slots) - both gave wrong counts in practice.
 	 * A stack still occupies exactly one slot.</p>
 	 */
 	private int freeSlots()
@@ -559,7 +561,9 @@ public class AfkFishingHelperPlugin extends Plugin
 
 	private boolean hasUsableRate()
 	{
-		return sessionStartTime != null && elapsedHours() >= MIN_SESSION_SECONDS / 3600.0;
+		return sessionStartTime != null
+			&& elapsedHours() >= MIN_SESSION_SECONDS / 3600.0
+			&& catches > 0;
 	}
 
 	private double catchesPerHour()
@@ -573,23 +577,14 @@ public class AfkFishingHelperPlugin extends Plugin
 	}
 
 	/**
-	 * Slots consumed per hour, measured directly from free-slot changes.
-	 * With an open barrel, fish fill the barrel first, so barrel fill
-	 * counts as consumed capacity too.
+	 * Slots consumed per hour. One catch fills one slot (inventory
+	 * or open barrel), so the catch rate is the fill rate. Using
+	 * catches, not inventory deltas, keeps this working when fish
+	 * go to the barrel or are dropped.
 	 */
 	private double slotsPerHour()
 	{
-		if (!hasUsableRate())
-		{
-			return Double.NaN;
-		}
-		int free = freeSlots();
-		if (free < 0)
-		{
-			return Double.NaN;
-		}
-		int used = sessionStartFreeSlots - free + (isBarrelOpen() ? barrelFishCount : 0);
-		return used <= 0 ? Double.NaN : used / elapsedHours();
+		return catchesPerHour();
 	}
 
 	private String timeToFullText()
@@ -606,7 +601,7 @@ public class AfkFishingHelperPlugin extends Plugin
 		int free = freeSlots();
 		if (free < 0)
 		{
-			return 1; // unreadable: fall through to "measuringâ€¦"
+			return 1; // unreadable: fall through to "measuring..."
 		}
 		if (isBarrelOpen() && barrelFishCount < BARREL_CAPACITY)
 		{

@@ -38,10 +38,10 @@ public class EtaMathTest
 	@Test
 	public void droppingLikelyNeedsCatchesAndNoInventoryGrowth()
 	{
-		assertTrue(EtaMath.droppingLikely(10, 0, 60));
-		assertFalse(EtaMath.droppingLikely(9, 0, 60));
-		assertFalse(EtaMath.droppingLikely(20, 1, 60));
-		assertFalse(EtaMath.droppingLikely(20, 0, 59));
+		assertTrue(EtaMath.droppingLikely(5, 0, 20));
+		assertFalse(EtaMath.droppingLikely(4, 0, 20));
+		assertFalse(EtaMath.droppingLikely(20, 1, 20));
+		assertFalse(EtaMath.droppingLikely(20, 0, 19));
 	}
 
 	@Test
@@ -89,8 +89,8 @@ public class EtaMathTest
 		// Math.round() returns a long, so this must use %d, not %f.
 		assertEquals("1,234", EtaMath.formatRate(1234.4));
 		assertEquals("45", EtaMath.formatRate(45.2));
-		assertEquals("\u2014", EtaMath.formatRate(Double.NaN));
-		assertEquals("\u2014", EtaMath.formatRate(0));
+		assertEquals("-", EtaMath.formatRate(Double.NaN));
+		assertEquals("-", EtaMath.formatRate(0));
 	}
 
 	@Test

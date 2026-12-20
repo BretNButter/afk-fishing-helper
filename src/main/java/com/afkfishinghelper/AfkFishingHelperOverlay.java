@@ -53,7 +53,7 @@ public class AfkFishingHelperOverlay extends Overlay
 		if (showing)
 		{
 			// Translucent grey wash over the canvas, like the crab
-			// helper's black wash — it hides distractions without
+			// helper's black wash - it hides distractions without
 			// touching the game itself. (A true per-pixel desaturation
 			// of the game view is not possible from an overlay.)
 			// When "Keep inventory visible" is on, the inventory panel
@@ -145,10 +145,6 @@ public class AfkFishingHelperOverlay extends Overlay
 
 	private Color mainTextColor()
 	{
-		if (plugin.isSpotGoneFlashing())
-		{
-			return Color.WHITE;
-		}
 		if (plugin.shouldFlash())
 		{
 			// Flash every 500ms, like the crab helper's low-HP alert.
