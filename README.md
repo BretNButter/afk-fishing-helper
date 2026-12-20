@@ -17,6 +17,12 @@ Display-only: it never clicks, moves, or interacts with the game.
   not a fixed table:
   - **Time to Full Inventory** (default) — free slots divided by the
     rate your inventory is actually filling (slots used per hour).
+    A carried **fish barrel** or worn **fish sack barrel** adds up to
+    28 more slots while open (the barrel fills first, then the
+    inventory). Barrel fill is estimated from catches, since the
+    barrel's contents aren't readable — a plain fish sack stores
+    nothing on its own. Toggle this off under "Count fish barrel
+    capacity" for inventory-only estimates.
   - **Time to Next Level** — XP to the next level divided by your
     session XP/hr, using the official XP table.
   - **Time to XP Goal** — session XP still needed to reach your

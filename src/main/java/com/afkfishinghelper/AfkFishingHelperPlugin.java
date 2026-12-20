@@ -14,7 +14,9 @@ import net.runelite.api.Client;
 import net.runelite.api.Experience;
 import net.runelite.api.GameState;
 import net.runelite.api.InventoryID;
+import net.runelite.api.Item;
 import net.runelite.api.ItemContainer;
+import net.runelite.api.ItemID;
 import net.runelite.api.Player;
 import net.runelite.api.Skill;
 import net.runelite.api.events.ChatMessage;
@@ -87,6 +89,19 @@ public class AfkFishingHelperPlugin extends Plugin
 
 	private static final int MIN_SESSION_SECONDS = 30;
 
+	// Fish barrel (25582) and its open form (25584), plus the equipable
+	// fish sack barrel (25585) and its open form (25587, cape slot).
+	// All four hold a shared pool of up to 28 raw fish, and only fill
+	// while open. The barrel's contents are not readable via the API,
+	// so fill is tracked from catches vs. inventory changes (see
+	// trackBarrelFill). Plain fish sack (22838) stores nothing by itself.
+	private static final Set<Integer> BARREL_IDS = ImmutableSet.of(
+		ItemID.FISH_BARREL, ItemID.OPEN_FISH_BARREL,
+		ItemID.FISH_SACK_BARREL, ItemID.OPEN_FISH_SACK_BARREL);
+	private static final Set<Integer> OPEN_BARREL_IDS = ImmutableSet.of(
+		ItemID.OPEN_FISH_BARREL, ItemID.OPEN_FISH_SACK_BARREL);
+	private static final int BARREL_CAPACITY = 28;
+
 	@Inject
 	private Client client;
 
@@ -110,6 +125,12 @@ public class AfkFishingHelperPlugin extends Plugin
 	private int sessionStartFreeSlots;
 	private int catches;
 	private int lastSeenFishingXp = -1;
+
+	// Fish barrel fill for this session (0-28). The barrel only fills
+	// while open, so this is only ever increased when it is open.
+	private int barrelFishCount;
+	private int lastSeenCatches;
+	private int lastSeenFreeSlots = -1;
 
 	@Override
 	protected void startUp() throws Exception
@@ -160,6 +181,8 @@ public class AfkFishingHelperPlugin extends Plugin
 			overlayStartTime = System.currentTimeMillis();
 		}
 		fishing = nowFishing;
+
+		trackBarrelFill();
 
 		// End a stale session once we have been idle for the reset window.
 		if (!fishing && lastCatchTime != null
@@ -224,6 +247,9 @@ public class AfkFishingHelperPlugin extends Plugin
 		sessionStartXp = client.getSkillExperience(Skill.FISHING);
 		int free = freeSlots();
 		sessionStartFreeSlots = free >= 0 ? free : 28;
+		barrelFishCount = 0;
+		lastSeenCatches = catches;
+		lastSeenFreeSlots = sessionStartFreeSlots;
 	}
 
 	private void resetSession()
@@ -232,6 +258,9 @@ public class AfkFishingHelperPlugin extends Plugin
 		sessionStartXp = 0;
 		sessionStartFreeSlots = 0;
 		catches = 0;
+		barrelFishCount = 0;
+		lastSeenCatches = 0;
+		lastSeenFreeSlots = -1;
 		lastCatchTime = null;
 		lastSeenFishingXp = -1;
 	}
@@ -261,8 +290,8 @@ public class AfkFishingHelperPlugin extends Plugin
 		{
 			return false;
 		}
-		int free = freeSlots();
-		return free >= 0 && free <= config.lowInventoryThreshold();
+		int remaining = totalRemainingSlots();
+		return remaining >= 0 && remaining <= config.lowInventoryThreshold();
 	}
 
 	public String getPrimaryText()
@@ -296,12 +325,18 @@ public class AfkFishingHelperPlugin extends Plugin
 			return null;
 		}
 		int free = freeSlots();
-		return String.format("Caught: %d  ·  %s/hr  ·  %s XP/hr  ·  %s  ·  Free: %s",
+		String text = String.format("Caught: %d  ·  %s/hr  ·  %s XP/hr  ·  %s  ·  Free: %s",
 			catches,
 			EtaMath.formatRate(catchesPerHour()) + " fish",
 			EtaMath.formatRate(xpPerHour()),
 			elapsedText(),
 			free >= 0 ? Integer.toString(free) : "—");
+		if (hasBarrel())
+		{
+			text += String.format("  ·  Barrel: %d/%d (%s)",
+				barrelFishCount, BARREL_CAPACITY, isBarrelOpen() ? "open" : "closed");
+		}
+		return text;
 	}
 
 	// -- Rates and estimates --------------------------------------------------
@@ -334,6 +369,78 @@ public class AfkFishingHelperPlugin extends Plugin
 		return Math.max(0, container.size() - container.count());
 	}
 
+	/** True if a fish barrel / fish sack barrel is carried or worn. */
+	private boolean hasBarrel()
+	{
+		if (!config.enableFishBarrel())
+		{
+			return false;
+		}
+		return containsAny(client.getItemContainer(InventoryID.INVENTORY), BARREL_IDS)
+			|| containsAny(client.getItemContainer(InventoryID.EQUIPMENT), BARREL_IDS);
+	}
+
+	/** True if a barrel is present and in its open (filling) form. */
+	private boolean isBarrelOpen()
+	{
+		if (!config.enableFishBarrel())
+		{
+			return false;
+		}
+		return containsAny(client.getItemContainer(InventoryID.INVENTORY), OPEN_BARREL_IDS)
+			|| containsAny(client.getItemContainer(InventoryID.EQUIPMENT), OPEN_BARREL_IDS);
+	}
+
+	private static boolean containsAny(ItemContainer container, Set<Integer> ids)
+	{
+		if (container == null)
+		{
+			return false;
+		}
+		for (Item item : container.getItems())
+		{
+			if (ids.contains(item.getId()))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Infers barrel fill from catches vs. inventory changes: a catch
+	 * that did not consume an inventory slot while the barrel was open
+	 * went into the barrel. The barrel only ever fills (it empties at
+	 * a bank), so the count never decreases mid-session.
+	 */
+	private void trackBarrelFill()
+	{
+		if (sessionStartTime == null || !isBarrelOpen())
+		{
+			return;
+		}
+		int free = freeSlots();
+		if (free < 0)
+		{
+			return;
+		}
+		if (lastSeenFreeSlots < 0)
+		{
+			lastSeenCatches = catches;
+			lastSeenFreeSlots = free;
+			return;
+		}
+		int catchDelta = catches - lastSeenCatches;
+		int inventorySlotsUsed = lastSeenFreeSlots - free;
+		int barrelDelta = catchDelta - inventorySlotsUsed;
+		if (barrelDelta > 0)
+		{
+			barrelFishCount = Math.min(BARREL_CAPACITY, barrelFishCount + barrelDelta);
+		}
+		lastSeenCatches = catches;
+		lastSeenFreeSlots = free;
+	}
+
 	private int sessionXpGain()
 	{
 		return Math.max(0, client.getSkillExperience(Skill.FISHING) - sessionStartXp);
@@ -363,7 +470,11 @@ public class AfkFishingHelperPlugin extends Plugin
 		return hasUsableRate() ? sessionXpGain() / elapsedHours() : Double.NaN;
 	}
 
-	/** Slots consumed per hour, measured directly from free-slot changes. */
+	/**
+	 * Slots consumed per hour, measured directly from free-slot changes.
+	 * With an open barrel, fish fill the barrel first, so barrel fill
+	 * counts as consumed capacity too.
+	 */
 	private double slotsPerHour()
 	{
 		if (!hasUsableRate())
@@ -375,7 +486,7 @@ public class AfkFishingHelperPlugin extends Plugin
 		{
 			return Double.NaN;
 		}
-		int used = sessionStartFreeSlots - free;
+		int used = sessionStartFreeSlots - free + (isBarrelOpen() ? barrelFishCount : 0);
 		return used <= 0 ? Double.NaN : used / elapsedHours();
 	}
 
@@ -395,6 +506,11 @@ public class AfkFishingHelperPlugin extends Plugin
 		{
 			return 1; // unreadable: fall through to "measuring…"
 		}
+		if (isBarrelOpen() && barrelFishCount < BARREL_CAPACITY)
+		{
+			// Barrel still taking fish: it fills before the inventory.
+			return free + (BARREL_CAPACITY - barrelFishCount);
+		}
 		if (free == 0)
 		{
 			return 0;
@@ -402,11 +518,24 @@ public class AfkFishingHelperPlugin extends Plugin
 		if (EtaMath.droppingLikely(catches, sessionStartFreeSlots - free,
 			sessionStartTime == null ? 0 : Duration.between(sessionStartTime, Instant.now()).toSeconds()))
 		{
-			// Dropping (e.g. Barbarian / aerial fishing): the inventory
-			// never fills, so a time-to-full number would be fiction.
+			// Dropping (e.g. Barbarian / aerial fishing): nothing is
+			// being stored, so a time-to-full number would be fiction.
+			// (With an open barrel this only fires once the barrel is
+			// full and the inventory still is not filling.)
 			return -1;
 		}
 		return free;
+	}
+
+	/** Slots left before you must bank: inventory, plus an open barrel. */
+	private int totalRemainingSlots()
+	{
+		int free = freeSlots();
+		if (free < 0)
+		{
+			return -1;
+		}
+		return isBarrelOpen() ? free + (BARREL_CAPACITY - barrelFishCount) : free;
 	}
 
 	private String elapsedText()

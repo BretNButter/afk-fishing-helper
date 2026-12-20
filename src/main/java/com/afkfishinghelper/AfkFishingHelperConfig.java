@@ -66,11 +66,23 @@ public interface AfkFishingHelperConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "enableFishBarrel",
+		name = "Count fish barrel capacity",
+		description = "Add up to 28 extra slots for a carried fish barrel or worn fish sack barrel. The barrel only fills while open; its fill is estimated from catches, as the barrel contents are not readable.",
+		section = displaySection,
+		position = 1
+	)
+	default boolean enableFishBarrel()
+	{
+		return true;
+	}
+
+	@ConfigItem(
 		keyName = "showSecondaryLine",
 		name = "Show secondary line",
 		description = "Show catches/hr, XP/hr, elapsed time and free inventory slots under the main line",
 		section = displaySection,
-		position = 1
+		position = 2
 	)
 	default boolean showSecondaryLine()
 	{
