@@ -43,6 +43,16 @@ public class EtaMathTest
 	}
 
 	@Test
+	public void formatRateGroupsThousandsAndHandlesMissingRates()
+	{
+		// Math.round() returns a long, so this must use %d, not %f.
+		assertEquals("1,234", EtaMath.formatRate(1234.4));
+		assertEquals("45", EtaMath.formatRate(45.2));
+		assertEquals("\u2014", EtaMath.formatRate(Double.NaN));
+		assertEquals("\u2014", EtaMath.formatRate(0));
+	}
+
+	@Test
 	public void formatDurationCoversSecondsMinutesAndHours()
 	{
 		assertEquals("30s", EtaMath.formatDuration(0.5));

@@ -89,6 +89,6 @@ final class EtaMath
 		{
 			return "—";
 		}
-		return String.format("%,.0f", Math.round(perHour));
+		return String.format("%,d", Math.round(perHour));
 	}
 }

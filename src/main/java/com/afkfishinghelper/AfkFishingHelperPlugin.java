@@ -14,7 +14,6 @@ import net.runelite.api.Client;
 import net.runelite.api.Experience;
 import net.runelite.api.GameState;
 import net.runelite.api.InventoryID;
-import net.runelite.api.Item;
 import net.runelite.api.ItemContainer;
 import net.runelite.api.Player;
 import net.runelite.api.Skill;
@@ -317,23 +316,22 @@ public class AfkFishingHelperPlugin extends Plugin
 		return minutes == null ? "measuring…" : EtaMath.formatDuration(minutes);
 	}
 
-	/** Free slots left, or -1 if the inventory is not readable yet. */
+	/**
+	 * Free slots left, or -1 if the inventory is not readable yet.
+	 *
+	 * <p>Use {@code size() - count()}: {@code size()} includes empty slots
+	 * (28 for the player inventory) while {@code count()} is the number of
+	 * filled slots. {@code getItems()} only returns filled slots, so it
+	 * can never be used to count empty ones.</p>
+	 */
 	private int freeSlots()
 	{
 		ItemContainer container = client.getItemContainer(InventoryID.INVENTORY);
-		if (container == null)
+		if (container == null || container.size() <= 0)
 		{
 			return -1;
 		}
-		int free = 0;
-		for (Item item : container.getItems())
-		{
-			if (item.getId() == -1)
-			{
-				free++;
-			}
-		}
-		return free;
+		return Math.max(0, container.size() - container.count());
 	}
 
 	private int sessionXpGain()
