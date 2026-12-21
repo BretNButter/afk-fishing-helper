@@ -214,21 +214,21 @@ public interface AfkFishingHelperConfig extends Config
 
 	@ConfigItem(
 		keyName = "spotFlashDuration",
-		name = "Spot Gone Flash Duration (seconds)",
-		description = "How long to flash the screen after a fishing spot disappears or moves away",
+		name = "Flash Duration (seconds)",
+		description = "How long to flash the screen when a fishing spot disappears or moves away, or when your inventory fills",
 		section = alertSection,
 		position = 3
 	)
 	@Range(min = 1, max = 30)
 	default int spotFlashDuration()
 	{
-		return 5;
+		return 2;
 	}
 
 	@ConfigItem(
 		keyName = "spotFlashColor",
-		name = "Spot Gone Flash Color",
-		description = "Color of the full-screen flash when a fishing spot disappears or moves away",
+		name = "Flash Color",
+		description = "Color of the full-screen flash when a fishing spot disappears or moves away, or when your inventory fills",
 		section = alertSection,
 		position = 4
 	)
@@ -239,15 +239,27 @@ public interface AfkFishingHelperConfig extends Config
 
 	@ConfigItem(
 		keyName = "spotFlashOpacity",
-		name = "Spot Gone Flash Opacity",
-		description = "Opacity of the full-screen flash when a fishing spot disappears or moves away (0-255)",
+		name = "Flash Opacity",
+		description = "Opacity of the full-screen flash when a fishing spot disappears or moves away, or when your inventory fills (0-255)",
 		section = alertSection,
 		position = 5
 	)
 	@Range(min = 0, max = 255)
 	default int spotFlashOpacity()
 	{
-		return 140;
+		return 75;
+	}
+
+	@ConfigItem(
+		keyName = "enableInventoryFullFlash",
+		name = "Enable Inventory Full Flash",
+		description = "Flash the whole screen when your inventory (and open fish barrel) fills. Uses the flash duration, color and opacity above.",
+		section = alertSection,
+		position = 6
+	)
+	default boolean enableInventoryFullFlash()
+	{
+		return true;
 	}
 
 	@ConfigItem(

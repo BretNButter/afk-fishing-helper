@@ -30,15 +30,20 @@ Display-only: it never clicks, moves, or interacts with the game.
   - **All Estimates** — full-inventory and next-level estimates together.
 - **Secondary line** — catches, fish/hr, XP/hr, elapsed session time, and
   free inventory slots.
-- **Low-inventory flash** — the text flashes when you drop to a
+- **Low-inventory flash** - the text flashes when you drop to a
   configurable number of free slots (2 by default), so you notice before
   you are full.
+- **Full-screen flash** - the whole screen flashes for 2 seconds
+  (opacity 75 by default) when the fishing spot you are at disappears
+  or moves away, and again when your inventory (and open fish barrel)
+  fills. Duration, color and opacity are configurable; the inventory
+  flash can be turned off separately.
 
 > Unlike the crab, fishing has no fixed lifetime, so there is nothing
-> exact to count down. The estimate starts as "measuring…" and stabilises
+> exact to count down. The estimate starts as "measuring..." and stabilises
 > after a few catches. If you are *dropping* what you catch (Barbarian
-> fishing, aerial fishing, …) the inventory never fills, so the
-> full-inventory estimate says "dropping (n/a)" — use Next Level or XP
+> fishing, aerial fishing, ...) the inventory never fills, so the
+> full-inventory estimate says "dropping (n/a)" - use Next Level or XP
 > Goal instead.
 
 ## How detection works

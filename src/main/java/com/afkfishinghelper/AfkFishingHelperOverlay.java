@@ -37,7 +37,7 @@ public class AfkFishingHelperOverlay extends Overlay
 	public Dimension render(Graphics2D graphics)
 	{
 		boolean showing = plugin.isShowingOverlay();
-		boolean flashing = plugin.isSpotGoneFlashing();
+		boolean flashing = plugin.isFlashing();
 		if (!showing && !flashing)
 		{
 			return null;
@@ -70,7 +70,7 @@ public class AfkFishingHelperOverlay extends Overlay
 			}
 		}
 
-		if (flashing && plugin.isSpotGoneFlashOn())
+		if (flashing && plugin.isFlashOn())
 		{
 			// Full-screen flash on top of the grey wash (or alone,
 			// once the grey wash has hidden itself).
@@ -123,8 +123,10 @@ public class AfkFishingHelperOverlay extends Overlay
 		String fontName = config.fontFamily().getJavaFontName();
 		int fontStyle = config.fontStyle().getJavaFontStyle();
 
-		boolean flashing = plugin.isSpotGoneFlashing();
-		String primary = flashing ? "Fishing spot gone!" : plugin.getPrimaryText();
+		boolean flashing = plugin.isFlashing();
+		String primary = flashing
+			? (plugin.isInventoryFullFlash() ? "Inventory full!" : "Fishing spot gone!")
+			: plugin.getPrimaryText();
 		if (primary != null)
 		{
 			drawCentred(graphics, primary, canvasWidth, canvasHeight / 2,

@@ -98,7 +98,9 @@ public class AfkFishingHelperPlugin extends Plugin
 	// fishing triggers the spot-gone flash.
 	private NPC currentSpot;
 	private WorldPoint currentSpotLocation;
-	private long spotFlashUntil;
+	private long flashUntil;
+	private boolean flashInventoryFull;
+	private boolean wasFull;
 
 	// Fish barrel fill for this session (0-28). The barrel only fills
 	// while open, so this is only ever increased when it is open.
@@ -165,6 +167,7 @@ public class AfkFishingHelperPlugin extends Plugin
 		}
 
 		boolean full = totalRemainingSlots() == 0;
+		checkInventoryFullFlash(full);
 		boolean nowFishing = !full && (atFishingSpot
 			|| (lastFishingTime > 0
 				&& System.currentTimeMillis() - lastFishingTime <= config.hideDelay() * 1000L));
@@ -284,18 +287,40 @@ public class AfkFishingHelperPlugin extends Plugin
 		{
 			return;
 		}
-		spotFlashUntil = System.currentTimeMillis() + config.spotFlashDuration() * 1000L;
+		startFlash(false);
 		log.info("Fishing spot gone - flashing for {}s", config.spotFlashDuration());
 	}
 
-	public boolean isSpotGoneFlashing()
+	/** Flashes once when capacity goes from available to full while fishing. */
+	private void checkInventoryFullFlash(boolean full)
 	{
-		return System.currentTimeMillis() < spotFlashUntil;
+		if (full && !wasFull && fishing && config.enableInventoryFullFlash())
+		{
+			startFlash(true);
+			log.info("Inventory full - flashing for {}s", config.spotFlashDuration());
+		}
+		wasFull = full;
 	}
 
-	public boolean isSpotGoneFlashOn()
+	private void startFlash(boolean inventoryFull)
 	{
-		return isSpotGoneFlashing() && (System.currentTimeMillis() / 500) % 2 == 0;
+		flashUntil = System.currentTimeMillis() + config.spotFlashDuration() * 1000L;
+		flashInventoryFull = inventoryFull;
+	}
+
+	public boolean isFlashing()
+	{
+		return System.currentTimeMillis() < flashUntil;
+	}
+
+	public boolean isFlashOn()
+	{
+		return isFlashing() && (System.currentTimeMillis() / 500) % 2 == 0;
+	}
+
+	public boolean isInventoryFullFlash()
+	{
+		return isFlashing() && flashInventoryFull;
 	}
 
 	@Subscribe
@@ -366,7 +391,9 @@ public class AfkFishingHelperPlugin extends Plugin
 		overlayStartTime = 0;
 		currentSpot = null;
 		currentSpotLocation = null;
-		spotFlashUntil = 0;
+		flashUntil = 0;
+		flashInventoryFull = false;
+		wasFull = false;
 		resetSession();
 	}
 
