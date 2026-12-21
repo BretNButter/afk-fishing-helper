@@ -13,12 +13,12 @@ import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.Experience;
 import net.runelite.api.GameState;
-import net.runelite.api.InventoryID;
 import net.runelite.api.Item;
 import net.runelite.api.NPC;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.ItemContainer;
-import net.runelite.api.ItemID;
+import net.runelite.api.gameval.InventoryID;
+import net.runelite.api.gameval.ItemID;
 import net.runelite.api.Player;
 import net.runelite.api.Skill;
 import net.runelite.api.events.ChatMessage;
@@ -62,10 +62,10 @@ public class AfkFishingHelperPlugin extends Plugin
 	// so fill is tracked from catches vs. inventory changes (see
 	// trackBarrelFill). Plain fish sack (22838) stores nothing by itself.
 	private static final Set<Integer> BARREL_IDS = ImmutableSet.of(
-		ItemID.FISH_BARREL, ItemID.OPEN_FISH_BARREL,
-		ItemID.FISH_SACK_BARREL, ItemID.OPEN_FISH_SACK_BARREL);
+		ItemID.FISH_BARREL_CLOSED, ItemID.FISH_BARREL_OPEN,
+		ItemID.FISH_SACK_BARREL_CLOSED, ItemID.FISH_SACK_BARREL_OPEN);
 	private static final Set<Integer> OPEN_BARREL_IDS = ImmutableSet.of(
-		ItemID.OPEN_FISH_BARREL, ItemID.OPEN_FISH_SACK_BARREL);
+		ItemID.FISH_BARREL_OPEN, ItemID.FISH_SACK_BARREL_OPEN);
 	private static final int BARREL_CAPACITY = 28;
 
 	@Inject
@@ -487,7 +487,7 @@ public class AfkFishingHelperPlugin extends Plugin
 	 */
 	private int freeSlots()
 	{
-		ItemContainer container = client.getItemContainer(InventoryID.INVENTORY);
+		ItemContainer container = client.getItemContainer(InventoryID.INV);
 		if (container == null)
 		{
 			return -1;
@@ -507,8 +507,8 @@ public class AfkFishingHelperPlugin extends Plugin
 		{
 			return false;
 		}
-		return containsAny(client.getItemContainer(InventoryID.INVENTORY), BARREL_IDS)
-			|| containsAny(client.getItemContainer(InventoryID.EQUIPMENT), BARREL_IDS);
+		return containsAny(client.getItemContainer(InventoryID.INV), BARREL_IDS)
+			|| containsAny(client.getItemContainer(InventoryID.WORN), BARREL_IDS);
 	}
 
 	/** True if a barrel is present and in its open (filling) form. */
@@ -518,8 +518,8 @@ public class AfkFishingHelperPlugin extends Plugin
 		{
 			return false;
 		}
-		return containsAny(client.getItemContainer(InventoryID.INVENTORY), OPEN_BARREL_IDS)
-			|| containsAny(client.getItemContainer(InventoryID.EQUIPMENT), OPEN_BARREL_IDS);
+		return containsAny(client.getItemContainer(InventoryID.INV), OPEN_BARREL_IDS)
+			|| containsAny(client.getItemContainer(InventoryID.WORN), OPEN_BARREL_IDS);
 	}
 
 	private static boolean containsAny(ItemContainer container, Set<Integer> ids)

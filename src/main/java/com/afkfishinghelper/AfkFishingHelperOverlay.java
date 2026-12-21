@@ -9,8 +9,8 @@ import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import javax.inject.Inject;
 import net.runelite.api.Client;
+import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.Widget;
-import net.runelite.api.widgets.WidgetInfo;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
@@ -94,15 +94,17 @@ public class AfkFishingHelperOverlay extends Overlay
 		{
 			return null;
 		}
-		Widget[] candidates =
+		// Component IDs, one per viewport mode, for the inventory panel.
+		int[] candidates =
 		{
-			client.getWidget(WidgetInfo.INVENTORY),
-			client.getWidget(WidgetInfo.FIXED_VIEWPORT_INVENTORY_CONTAINER),
-			client.getWidget(WidgetInfo.RESIZABLE_VIEWPORT_INVENTORY_CONTAINER),
-			client.getWidget(WidgetInfo.RESIZABLE_VIEWPORT_BOTTOM_LINE_INVENTORY_CONTAINER)
+			InterfaceID.Inventory.ITEMS,
+			InterfaceID.Toplevel.SIDE3,
+			InterfaceID.ToplevelOsrsStretch.SIDE3,
+			InterfaceID.ToplevelPreEoc.SIDE3
 		};
-		for (Widget widget : candidates)
+		for (int componentId : candidates)
 		{
+			Widget widget = client.getWidget(componentId);
 			if (widget != null && !widget.isHidden())
 			{
 				Rectangle bounds = widget.getBounds();
