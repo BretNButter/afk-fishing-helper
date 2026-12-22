@@ -54,6 +54,9 @@ public class AfkFishingHelperPlugin extends Plugin
 
 	private static final int MIN_SESSION_SECONDS = 10;
 	private static final int INVENTORY_CAPACITY = 28;
+	// Freeing at least this many slots in one tick is a bank deposit
+	// (not eating or dropping one fish), so it starts a new trip.
+	private static final int BANKING_FREE_THRESHOLD = 5;
 
 	// Fish barrel (25582) and its open form (25584), plus the equipable
 	// fish sack barrel (25585) and its open form (25587, cape slot).
@@ -86,8 +89,11 @@ public class AfkFishingHelperPlugin extends Plugin
 	private long overlayStartTime;
 	private Instant lastCatchTime;
 
-	// Session counters, reset after sessionResetMinutes without a catch.
+	// XP session (goal and XP rate) and current trip (catch rate and
+	// inventory/barrel baselines). Banking ends a trip, not the XP
+	// session, so the goal clock survives depositing fish.
 	private Instant sessionStartTime;
+	private Instant tripStartTime;
 	private int sessionStartXp;
 	private int sessionStartFreeSlots;
 	private int catches;
@@ -107,6 +113,7 @@ public class AfkFishingHelperPlugin extends Plugin
 	private int barrelFishCount;
 	private int lastSeenCatches;
 	private int lastSeenFreeSlots = -1;
+	private int lastFreeSlotsForBanking = -1;
 
 	@Override
 	protected void startUp() throws Exception
@@ -180,6 +187,7 @@ public class AfkFishingHelperPlugin extends Plugin
 		}
 		fishing = nowFishing;
 
+		checkBanking();
 		trackBarrelFill();
 
 		// End a stale session once we have been idle for the reset window.
@@ -355,6 +363,26 @@ public class AfkFishingHelperPlugin extends Plugin
 		lastFishingTime = System.currentTimeMillis();
 	}
 
+	/** Banking (depositing a load of fish) starts a fresh trip. */
+	private void checkBanking()
+	{
+		if (sessionStartTime == null)
+		{
+			return;
+		}
+		int free = freeSlots();
+		if (free < 0)
+		{
+			return;
+		}
+		if (lastFreeSlotsForBanking >= 0
+			&& free - lastFreeSlotsForBanking >= BANKING_FREE_THRESHOLD)
+		{
+			resetTrip();
+		}
+		lastFreeSlotsForBanking = free;
+	}
+
 	private void ensureSession()
 	{
 		if (sessionStartTime != null)
@@ -363,22 +391,32 @@ public class AfkFishingHelperPlugin extends Plugin
 		}
 		sessionStartTime = Instant.now();
 		sessionStartXp = client.getSkillExperience(Skill.FISHING);
+		resetTrip();
+	}
+
+	/** Starts a new trip: fresh catch/barrel/inventory baselines. */
+	private void resetTrip()
+	{
+		tripStartTime = Instant.now();
 		int free = freeSlots();
-		sessionStartFreeSlots = free >= 0 ? free : 28;
+		sessionStartFreeSlots = free >= 0 ? free : INVENTORY_CAPACITY;
+		catches = 0;
 		barrelFishCount = 0;
-		lastSeenCatches = catches;
-		lastSeenFreeSlots = sessionStartFreeSlots;
+		lastSeenCatches = 0;
+		lastSeenFreeSlots = -1;
 	}
 
 	private void resetSession()
 	{
 		sessionStartTime = null;
+		tripStartTime = null;
 		sessionStartXp = 0;
 		sessionStartFreeSlots = 0;
 		catches = 0;
 		barrelFishCount = 0;
 		lastSeenCatches = 0;
 		lastSeenFreeSlots = -1;
+		lastFreeSlotsForBanking = -1;
 		lastCatchTime = null;
 		lastSeenFishingXp = -1;
 	}
@@ -563,6 +601,14 @@ public class AfkFishingHelperPlugin extends Plugin
 		}
 		int catchDelta = catches - lastSeenCatches;
 		int inventorySlotsUsed = lastSeenFreeSlots - free;
+		if (inventorySlotsUsed < 0)
+		{
+			// Slots were freed (depositing, eating, dropping): that is
+			// not a barrel fill. Banking is handled by checkBanking().
+			lastSeenCatches = catches;
+			lastSeenFreeSlots = free;
+			return;
+		}
 		int barrelDelta = catchDelta - inventorySlotsUsed;
 		if (barrelDelta > 0)
 		{
@@ -589,13 +635,23 @@ public class AfkFishingHelperPlugin extends Plugin
 	private boolean hasUsableRate()
 	{
 		return sessionStartTime != null
-			&& elapsedHours() >= MIN_SESSION_SECONDS / 3600.0
-			&& catches > 0;
+			&& elapsedHours() >= MIN_SESSION_SECONDS / 3600.0;
+	}
+
+	private double tripElapsedHours()
+	{
+		if (tripStartTime == null)
+		{
+			return 0;
+		}
+		return Duration.between(tripStartTime, Instant.now()).toMillis() / 3_600_000.0;
 	}
 
 	private double catchesPerHour()
 	{
-		return hasUsableRate() ? catches / elapsedHours() : Double.NaN;
+		return tripStartTime != null && catches > 0
+			&& tripElapsedHours() >= MIN_SESSION_SECONDS / 3600.0
+			? catches / tripElapsedHours() : Double.NaN;
 	}
 
 	private double xpPerHour()
@@ -640,7 +696,7 @@ public class AfkFishingHelperPlugin extends Plugin
 			return 0;
 		}
 		if (EtaMath.droppingLikely(catches, sessionStartFreeSlots - free,
-			sessionStartTime == null ? 0 : Duration.between(sessionStartTime, Instant.now()).toSeconds()))
+			tripStartTime == null ? 0 : Duration.between(tripStartTime, Instant.now()).toSeconds()))
 		{
 			// Dropping (e.g. Barbarian / aerial fishing): nothing is
 			// being stored, so a time-to-full number would be fiction.
@@ -664,11 +720,11 @@ public class AfkFishingHelperPlugin extends Plugin
 
 	private String elapsedText()
 	{
-		if (sessionStartTime == null)
+		if (tripStartTime == null)
 		{
 			return "0:00";
 		}
-		return EtaMath.formatDuration(Duration.between(sessionStartTime, Instant.now()).toMillis() / 60_000.0);
+		return EtaMath.formatDuration(Duration.between(tripStartTime, Instant.now()).toMillis() / 60_000.0);
 	}
 
 	@Provides

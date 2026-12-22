@@ -62,7 +62,7 @@ public interface AfkFishingHelperConfig extends Config
 	)
 	default DisplayMode displayMode()
 	{
-		return DisplayMode.TIME_TO_FULL;
+		return DisplayMode.XP_GOAL;
 	}
 
 	@ConfigItem(

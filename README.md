@@ -15,8 +15,10 @@ Display-only: it never clicks, moves, or interacts with the game.
   at 180 is the default.
 - **Estimated time remaining** — measured live from your current session,
   not a fixed table:
-  - **Time to Full Inventory** (default) — free slots divided by the
-    rate your inventory is actually filling (slots used per hour).
+  - **Time to Full Inventory** — free slots divided by your catch
+    rate. Banking (depositing a load of fish) starts a fresh trip, so
+    the estimate recalculates from the new haul instead of blending
+    the old one in.
     A carried **fish barrel** or worn **fish sack barrel** adds up to
     28 more slots while open (the barrel fills first, then the
     inventory). Barrel fill is estimated from catches, since the
@@ -25,8 +27,9 @@ Display-only: it never clicks, moves, or interacts with the game.
     capacity" for inventory-only estimates.
   - **Time to Next Level** — XP to the next level divided by your
     session XP/hr, using the official XP table.
-  - **Time to XP Goal** — session XP still needed to reach your
-    configured goal, divided by XP/hr.
+  - **Time to XP Goal** (default) — session XP still needed to reach
+    your configured goal, divided by XP/hr. The XP clock keeps running
+    across trips, so banking does not reset your goal.
   - **All Estimates** — full-inventory and next-level estimates together.
 - **Secondary line** — catches, fish/hr, XP/hr, elapsed session time, and
   free inventory slots.
