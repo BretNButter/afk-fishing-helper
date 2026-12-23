@@ -4,6 +4,8 @@ import com.google.common.collect.ImmutableSet;
 import com.google.inject.Provides;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Set;
 import java.util.regex.Pattern;
 import javax.inject.Inject;
@@ -114,6 +116,23 @@ public class AfkFishingHelperPlugin extends Plugin
 	private int lastSeenCatches;
 	private int lastSeenFreeSlots = -1;
 	private int lastFreeSlotsForBanking = -1;
+
+	// Completed trips, newest last, kept for the generalised
+	// catch-rate average. Only trips with a usable sample are kept.
+	private final Deque<TripStats> completedTrips = new ArrayDeque<>();
+	private static final int MAX_COMPLETED_TRIPS = 3;
+
+	private static final class TripStats
+	{
+		final int catches;
+		final long seconds;
+
+		TripStats(int catches, long seconds)
+		{
+			this.catches = catches;
+			this.seconds = seconds;
+		}
+	}
 
 	@Override
 	protected void startUp() throws Exception
@@ -394,9 +413,29 @@ public class AfkFishingHelperPlugin extends Plugin
 		resetTrip();
 	}
 
+	/** Records the finished trip for the generalised average, if usable. */
+	private void recordTrip()
+	{
+		if (tripStartTime == null || catches < 2)
+		{
+			return;
+		}
+		long seconds = Duration.between(tripStartTime, Instant.now()).toSeconds();
+		if (seconds < MIN_SESSION_SECONDS)
+		{
+			return;
+		}
+		completedTrips.addLast(new TripStats(catches, seconds));
+		while (completedTrips.size() > MAX_COMPLETED_TRIPS)
+		{
+			completedTrips.removeFirst();
+		}
+	}
+
 	/** Starts a new trip: fresh catch/barrel/inventory baselines. */
 	private void resetTrip()
 	{
+		recordTrip();
 		tripStartTime = Instant.now();
 		int free = freeSlots();
 		sessionStartFreeSlots = free >= 0 ? free : INVENTORY_CAPACITY;
@@ -408,6 +447,7 @@ public class AfkFishingHelperPlugin extends Plugin
 
 	private void resetSession()
 	{
+		recordTrip();
 		sessionStartTime = null;
 		tripStartTime = null;
 		sessionStartXp = 0;
@@ -638,20 +678,24 @@ public class AfkFishingHelperPlugin extends Plugin
 			&& elapsedHours() >= MIN_SESSION_SECONDS / 3600.0;
 	}
 
-	private double tripElapsedHours()
-	{
-		if (tripStartTime == null)
-		{
-			return 0;
-		}
-		return Duration.between(tripStartTime, Instant.now()).toMillis() / 3_600_000.0;
-	}
-
+	/**
+	 * Generalised catch rate: total catches over total elapsed time
+	 * across the current trip plus the last few completed trips.
+	 * A new trip therefore gets an estimate immediately instead of
+	 * waiting for its own sample, and one bad trip does not swing
+	 * the estimate.
+	 */
 	private double catchesPerHour()
 	{
-		return tripStartTime != null && catches > 0
-			&& tripElapsedHours() >= MIN_SESSION_SECONDS / 3600.0
-			? catches / tripElapsedHours() : Double.NaN;
+		long totalCatches = catches;
+		double totalSeconds = tripStartTime == null ? 0 : Duration.between(tripStartTime, Instant.now()).toMillis() / 1000.0;
+		for (TripStats trip : completedTrips)
+		{
+			totalCatches += trip.catches;
+			totalSeconds += trip.seconds;
+		}
+		return totalCatches > 0 && totalSeconds >= MIN_SESSION_SECONDS
+			? totalCatches / (totalSeconds / 3600.0) : Double.NaN;
 	}
 
 	private double xpPerHour()

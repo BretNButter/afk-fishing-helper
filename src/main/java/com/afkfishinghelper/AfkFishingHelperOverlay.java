@@ -119,6 +119,10 @@ public class AfkFishingHelperOverlay extends Overlay
 
 	private void renderText(Graphics2D graphics, int canvasWidth, int canvasHeight)
 	{
+		if (!config.showOverlayText())
+		{
+			return;
+		}
 		graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 		graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 

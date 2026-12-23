@@ -78,6 +78,18 @@ public interface AfkFishingHelperConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "showOverlayText",
+		name = "Show overlay text",
+		description = "Show the estimate text over the dimmed screen. Turn off for no text at all - just the grey wash (and flashes, if enabled).",
+		section = displaySection,
+		position = 3
+	)
+	default boolean showOverlayText()
+	{
+		return true;
+	}
+
+	@ConfigItem(
 		keyName = "showSecondaryLine",
 		name = "Show secondary line",
 		description = "Show catches/hr, XP/hr, elapsed time and free inventory slots under the main line",
@@ -209,7 +221,7 @@ public interface AfkFishingHelperConfig extends Config
 	)
 	default boolean enableSpotGoneFlash()
 	{
-		return true;
+		return false;
 	}
 
 	@ConfigItem(
@@ -259,7 +271,7 @@ public interface AfkFishingHelperConfig extends Config
 	)
 	default boolean enableInventoryFullFlash()
 	{
-		return true;
+		return false;
 	}
 
 	@ConfigItem(

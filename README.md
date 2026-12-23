@@ -13,12 +13,14 @@ Display-only: it never clicks, moves, or interacts with the game.
   canvas while you are fishing (after the activation delay), and clears
   when you stop. Colour and opacity are configurable; grey (128,128,128)
   at 180 is the default.
-- **Estimated time remaining** — measured live from your current session,
-  not a fixed table:
-  - **Time to Full Inventory** — free slots divided by your catch
-    rate. Banking (depositing a load of fish) starts a fresh trip, so
-    the estimate recalculates from the new haul instead of blending
-    the old one in.
+- **Estimated time remaining** - measured live from your current
+  session and recent trips, not a fixed table:
+  - **Time to Full Inventory** — free slots divided by a generalised
+    catch rate averaged over the current trip plus your last few
+    completed trips, so a new trip gets an estimate immediately
+    instead of waiting for its own sample. Banking (depositing a
+    load of fish) starts a fresh trip, so the inventory and barrel
+    baselines recalculate from the new haul.
     A carried **fish barrel** or worn **fish sack barrel** adds up to
     28 more slots while open (the barrel fills first, then the
     inventory). Barrel fill is estimated from catches, since the
@@ -36,11 +38,13 @@ Display-only: it never clicks, moves, or interacts with the game.
 - **Low-inventory flash** - the text flashes when you drop to a
   configurable number of free slots (2 by default), so you notice before
   you are full.
-- **Full-screen flash** - the whole screen flashes for 2 seconds
+- **Full-screen flash** - the whole screen can flash for 2 seconds
   (opacity 75 by default) when the fishing spot you are at disappears
   or moves away, and again when your inventory (and open fish barrel)
-  fills. Duration, color and opacity are configurable; the inventory
-  flash can be turned off separately.
+  fills. Both flashes are **off by default**; enable them individually
+  in Alerts. Duration, color and opacity are configurable.
+- **No text** - turn off "Show overlay text" for no text at all: just
+  the grey wash (and flashes, if enabled).
 
 > Unlike the crab, fishing has no fixed lifetime, so there is nothing
 > exact to count down. The estimate starts as "measuring..." and stabilises
