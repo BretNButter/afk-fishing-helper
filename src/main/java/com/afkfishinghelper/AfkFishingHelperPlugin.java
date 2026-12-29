@@ -120,6 +120,14 @@ public class AfkFishingHelperPlugin extends Plugin
 
 	// Completed trips, newest last, kept for the generalised
 	// catch-rate average. Only trips with a usable sample are kept.
+	// Rates are frozen at the last catch/XP gain and only recalculated
+	// then, so the countdown ticks down by the second instead of
+	// drifting up between catches and jumping on each catch.
+	private double frozenCatchRatePerHour = Double.NaN;
+	private long frozenCatchRateAtMillis;
+	private double frozenXpRatePerHour = Double.NaN;
+	private long frozenXpRateAtMillis;
+
 	private final Deque<TripStats> completedTrips = new ArrayDeque<>();
 	private static final int MAX_COMPLETED_TRIPS = 3;
 
@@ -544,6 +552,7 @@ public class AfkFishingHelperPlugin extends Plugin
 		catches++;
 		lastCatchTime = Instant.now();
 		lastFishingTime = System.currentTimeMillis();
+		recalculateCatchRate();
 	}
 
 	@Subscribe
@@ -558,6 +567,7 @@ public class AfkFishingHelperPlugin extends Plugin
 		ensureSession();
 		lastCatchTime = Instant.now();
 		lastFishingTime = System.currentTimeMillis();
+		recalculateXpRate();
 	}
 
 	/** Banking (depositing a load of fish) starts a fresh trip. */
@@ -621,11 +631,15 @@ public class AfkFishingHelperPlugin extends Plugin
 		barrelFishCount = 0;
 		lastSeenCatches = 0;
 		lastSeenFreeSlots = -1;
+		// Seed from completed trips so a new trip starts with an
+		// estimate instead of waiting for its own sample.
+		recalculateCatchRate();
 	}
 
 	private void resetSession()
 	{
 		recordTrip();
+		frozenXpRatePerHour = Double.NaN;
 		sessionStartTime = null;
 		tripStartTime = null;
 		sessionStartXp = 0;
@@ -637,6 +651,7 @@ public class AfkFishingHelperPlugin extends Plugin
 		lastFreeSlotsForBanking = -1;
 		lastCatchTime = null;
 		lastSeenFishingXp = -1;
+		recalculateCatchRate();
 	}
 
 	private void resetAll()
@@ -689,13 +704,13 @@ public class AfkFishingHelperPlugin extends Plugin
 		{
 			case TIME_TO_NEXT_LEVEL:
 				return "Next level: " + etaText(EtaMath.xpToNextLevel(
-					client.getSkillExperience(Skill.FISHING), client.getRealSkillLevel(Skill.FISHING)), xpPerHour());
+					client.getSkillExperience(Skill.FISHING), client.getRealSkillLevel(Skill.FISHING)), xpPerHour(), frozenXpRateAtMillis);
 			case XP_GOAL:
-				return "XP goal: " + etaText(Math.max(0, config.xpGoal() - sessionXpGain()), xpPerHour());
+				return "XP goal: " + etaText(Math.max(0, config.xpGoal() - sessionXpGain()), xpPerHour(), frozenXpRateAtMillis);
 			case ALL:
 				return "Full: " + timeToFullText()
 				+ "  |  Next level: " + etaText(EtaMath.xpToNextLevel(
-						client.getSkillExperience(Skill.FISHING), client.getRealSkillLevel(Skill.FISHING)), xpPerHour());
+						client.getSkillExperience(Skill.FISHING), client.getRealSkillLevel(Skill.FISHING)), xpPerHour(), frozenXpRateAtMillis);
 			case TIME_TO_FULL:
 			default:
 				return "Full in: " + timeToFullText();
@@ -725,14 +740,24 @@ public class AfkFishingHelperPlugin extends Plugin
 
 	// -- Rates and estimates --------------------------------------------------
 
-	private String etaText(int remaining, double ratePerHour)
+	/**
+	 * ETA from a rate frozen at {@code frozenAtMillis}, ticking
+	 * down by the second as wall-clock time passes instead of
+	 * drifting up between catches.
+	 */
+	private String etaText(int remaining, double ratePerHour, long frozenAtMillis)
 	{
 		if (remaining <= 0)
 		{
 			return "done";
 		}
-		Double minutes = EtaMath.minutesRemaining(remaining, ratePerHour);
-		return minutes == null ? "measuring..." : EtaMath.formatDuration(minutes);
+		if (Double.isNaN(ratePerHour) || ratePerHour <= 0)
+		{
+			return "measuring...";
+		}
+		double minutes = remaining / (ratePerHour / 60.0)
+			- (System.currentTimeMillis() - frozenAtMillis) / 60_000.0;
+		return EtaMath.formatDuration(Math.max(0, minutes));
 	}
 
 	/**
@@ -858,14 +883,18 @@ public class AfkFishingHelperPlugin extends Plugin
 			&& elapsedHours() >= MIN_SESSION_SECONDS / 3600.0;
 	}
 
-	/**
-	 * Generalised catch rate: total catches over total elapsed time
-	 * across the current trip plus the last few completed trips.
-	 * A new trip therefore gets an estimate immediately instead of
-	 * waiting for its own sample, and one bad trip does not swing
-	 * the estimate.
-	 */
 	private double catchesPerHour()
+	{
+		return frozenCatchRatePerHour;
+	}
+
+	private double xpPerHour()
+	{
+		return frozenXpRatePerHour;
+	}
+
+	/** Recomputes and freezes the generalised catch rate (see class fields). */
+	private void recalculateCatchRate()
 	{
 		long totalCatches = catches;
 		double totalSeconds = tripStartTime == null ? 0 : Duration.between(tripStartTime, Instant.now()).toMillis() / 1000.0;
@@ -874,13 +903,20 @@ public class AfkFishingHelperPlugin extends Plugin
 			totalCatches += trip.catches;
 			totalSeconds += trip.seconds;
 		}
-		return totalCatches > 0 && totalSeconds >= MIN_SESSION_SECONDS
-			? totalCatches / (totalSeconds / 3600.0) : Double.NaN;
+		if (totalCatches > 0 && totalSeconds >= MIN_SESSION_SECONDS)
+		{
+			frozenCatchRatePerHour = totalCatches / (totalSeconds / 3600.0);
+			frozenCatchRateAtMillis = System.currentTimeMillis();
+		}
 	}
 
-	private double xpPerHour()
+	private void recalculateXpRate()
 	{
-		return hasUsableRate() ? sessionXpGain() / elapsedHours() : Double.NaN;
+		if (hasUsableRate())
+		{
+			frozenXpRatePerHour = sessionXpGain() / elapsedHours();
+			frozenXpRateAtMillis = System.currentTimeMillis();
+		}
 	}
 
 	/**
@@ -900,7 +936,7 @@ public class AfkFishingHelperPlugin extends Plugin
 		{
 			return "dropping (n/a)";
 		}
-		return etaText(timeToFullRemaining(), slotsPerHour());
+		return etaText(timeToFullRemaining(), slotsPerHour(), frozenCatchRateAtMillis);
 	}
 
 	private int timeToFullRemaining()
