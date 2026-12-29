@@ -55,12 +55,25 @@ Display-only: it never clicks, moves, or interacts with the game.
 
 ## How detection works
 
-Fishing is detected from the player's animation using the same
-`AnimationID` set as RuneLite's built-in Fishing plugin, bridged over
-gaps between casts by the *Hide Delay*. Catch/XP events
-(`You catch …` chat messages and Fishing `StatChanged` events) start and
-refresh the session counters. The session resets after 5 minutes without
-a catch (configurable).
+Fishing is detected from the player targeting a fishing spot NPC -
+no animation checks. The spot is tracked so a despawn or move away
+can flash the screen. Catch messages (`You catch ...`, which arrive
+as SPAM chat) classify the activity by fish caught, with location
+overrides for Tempoross, raids and drift-net fishing. The session
+resets after 5 minutes without a catch (configurable); banking
+starts a fresh trip.
+
+## Activities and fish
+
+The **Activities** section turns the overlay on or off per method:
+Barbarian, aerial, drift net, harpoon, rod/fly, nets, pots,
+karambwan, leechfin, crystal harpoon, lantern harpooning and other.
+**Minigames and bosses** (Tempoross, Fishing Trawler) and **raids**
+(Camdozaal, Neypotzli) are off by default - combat, cannons, party
+timers, and raid fish are ineligible for the fish barrel. The **Fish**
+section turns it off for individual fish (leaping salmon, shark,
+anglerfish, minnow, etc.), overriding the activity setting. Catching
+a disabled activity or fish does not pollute the rate calculations.
 
 ## Building / running
 

@@ -7,7 +7,6 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Set;
-import java.util.regex.Pattern;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Actor;
@@ -50,10 +49,6 @@ import net.runelite.client.ui.overlay.OverlayManager;
 )
 public class AfkFishingHelperPlugin extends Plugin
 {
-	// Same catch pattern the core Fishing plugin uses.
-	private static final Pattern FISHING_CATCH_REGEX = Pattern.compile(
-		"You catch (?:a|an|some) |Your cormorant returns with its catch\\.|You catch .* Karambwanji");
-
 	private static final int MIN_SESSION_SECONDS = 10;
 	private static final int INVENTORY_CAPACITY = 28;
 	// Freeing at least this many slots in one tick is a bank deposit
@@ -116,6 +111,12 @@ public class AfkFishingHelperPlugin extends Plugin
 	private int lastSeenCatches;
 	private int lastSeenFreeSlots = -1;
 	private int lastFreeSlotsForBanking = -1;
+
+	// Last fish caught (normalised, e.g. "leaping salmon") and the
+	// activity it belongs to. Location overrides (Tempoross, raids,
+	// drift nets) are re-evaluated every tick.
+	private String lastCaughtFish;
+	private FishingActivity.Activity currentActivity;
 
 	// Completed trips, newest last, kept for the generalised
 	// catch-rate average. Only trips with a usable sample are kept.
@@ -192,13 +193,22 @@ public class AfkFishingHelperPlugin extends Plugin
 			lastFishingTime = 0;
 		}
 
+		updateActivity(localPlayer);
 		boolean full = totalRemainingSlots() == 0;
 		checkInventoryFullFlash(full);
-		boolean nowFishing = !full && (atFishingSpot
+		boolean nowFishing = isActivityActive() && !full && (atFishingSpot
 			|| (lastFishingTime > 0
 				&& System.currentTimeMillis() - lastFishingTime <= config.hideDelay() * 1000L));
 
-		trackFishingSpot(target, nowFishing);
+		if (isActivityActive())
+		{
+			trackFishingSpot(target, nowFishing);
+		}
+		else
+		{
+			currentSpot = null;
+			currentSpotLocation = null;
+		}
 
 		if (nowFishing && !fishing)
 		{
@@ -350,6 +360,165 @@ public class AfkFishingHelperPlugin extends Plugin
 		return isFlashing() && flashInventoryFull;
 	}
 
+	/**
+	 * Works out the current activity. Location overrides win over the
+	 * fish classification: Tempoross (boss NPC present, or Ruins of
+	 * Unkah bounds), raids (Camdozaal / Neypotzli map bounds, from
+	 * the official basemaps data) and drift nets (Fossil Island
+	 * Underground bounds). Otherwise the last fish caught decides.
+	 */
+	private void updateActivity(Player player)
+	{
+		if (player == null)
+		{
+			return;
+		}
+		WorldPoint location = player.getWorldLocation();
+		if (location != null)
+		{
+			if (inBounds(location, 3120, 2800, 3220, 2920) || hasTemporossNpc())
+			{
+				currentActivity = FishingActivity.Activity.MINIGAME;
+				return;
+			}
+			if (inBounds(location, 2816, 5696, 3136, 5952)
+				|| inBounds(location, 1280, 9408, 1600, 9856))
+			{
+				currentActivity = FishingActivity.Activity.RAID;
+				return;
+			}
+			if (inBounds(location, 3520, 10048, 4032, 10368))
+			{
+				currentActivity = FishingActivity.Activity.DRIFT_NET;
+				return;
+			}
+		}
+		currentActivity = lastCaughtFish == null
+			? null : FishingActivity.classify(lastCaughtFish);
+	}
+
+	private static boolean inBounds(WorldPoint location, int minX, int minY, int maxX, int maxY)
+	{
+		return location.getX() >= minX && location.getX() <= maxX
+			&& location.getY() >= minY && location.getY() <= maxY;
+	}
+
+	private boolean hasTemporossNpc()
+	{
+		for (NPC npc : client.getNpcs())
+		{
+			if (npc.getName() != null && npc.getName().contains("Tempoross"))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Whether the overlay should be active for the current activity/fish. */
+	boolean isActivityActive()
+	{
+		if (currentActivity != null)
+		{
+			boolean activityEnabled;
+			switch (currentActivity)
+			{
+				case MINIGAME:
+					activityEnabled = config.enableMinigames();
+					break;
+				case RAID:
+					activityEnabled = config.enableRaids();
+					break;
+				case BARBARIAN:
+					activityEnabled = config.enableBarbarian();
+					break;
+				case AERIAL:
+					activityEnabled = config.enableAerial();
+					break;
+				case DRIFT_NET:
+					activityEnabled = config.enableDriftNet();
+					break;
+				case HARPOON:
+					activityEnabled = config.enableHarpoon();
+					break;
+				case FLY:
+					activityEnabled = config.enableFlyFishing();
+					break;
+				case NET:
+					activityEnabled = config.enableNetFishing();
+					break;
+				case POT:
+					activityEnabled = config.enablePots();
+					break;
+				case KARAMBWAN:
+					activityEnabled = config.enableKarambwan();
+					break;
+				case LEECHFIN:
+					activityEnabled = config.enableLeechfin();
+					break;
+				case CRYSTAL:
+					activityEnabled = config.enableCrystalHarpoon();
+					break;
+				case LANTERN:
+					activityEnabled = config.enableLanternHarpooning();
+					break;
+				default:
+					activityEnabled = config.enableOtherFishing();
+					break;
+			}
+			if (!activityEnabled)
+			{
+				return false;
+			}
+		}
+		// Per-fish toggles override the activity setting.
+		if (lastCaughtFish != null)
+		{
+			switch (lastCaughtFish)
+			{
+				case "leaping salmon":
+					return config.enableLeapingSalmon();
+				case "leaping trout":
+					return config.enableLeapingTrout();
+				case "leaping sturgeon":
+					return config.enableLeapingSturgeon();
+				case "harpoonfish":
+					return config.enableHarpoonfish();
+				case "shark":
+					return config.enableShark();
+				case "swordfish":
+					return config.enableSwordfish();
+				case "tuna":
+					return config.enableTuna();
+				case "anglerfish":
+					return config.enableAnglerfish();
+				case "leechfin":
+					return config.enableLeechfinFish();
+				case "lava eel":
+					return config.enableLavaEel();
+				case "infernal eel":
+					return config.enableInfernalEel();
+				case "karambwan":
+				case "karambwanji":
+					return config.enableKarambwanFish();
+				case "monkfish":
+					return config.enableMonkfish();
+				case "lobster":
+					return config.enableLobster();
+				case "octopus":
+					return config.enableOctopus();
+				case "minnow":
+				case "minnows":
+					return config.enableMinnow();
+				case "rainbow fish":
+					return config.enableRainbowFish();
+				default:
+					break;
+			}
+		}
+		return true;
+	}
+
 	@Subscribe
 	public void onChatMessage(ChatMessage event)
 	{
@@ -359,8 +528,16 @@ public class AfkFishingHelperPlugin extends Plugin
 		{
 			return;
 		}
-		if (!FISHING_CATCH_REGEX.matcher(event.getMessage()).find())
+		String fish = FishingActivity.parseCatch(event.getMessage());
+		if (fish == null)
 		{
+			return;
+		}
+		lastCaughtFish = fish;
+		updateActivity(client.getLocalPlayer());
+		if (!isActivityActive())
+		{
+			// Disabled activity or fish: do not pollute the rates.
 			return;
 		}
 		ensureSession();
@@ -372,7 +549,8 @@ public class AfkFishingHelperPlugin extends Plugin
 	@Subscribe
 	public void onStatChanged(StatChanged event)
 	{
-		if (event.getSkill() != Skill.FISHING || event.getXp() <= lastSeenFishingXp)
+		if (event.getSkill() != Skill.FISHING || event.getXp() <= lastSeenFishingXp
+			|| !isActivityActive())
 		{
 			return;
 		}
@@ -472,6 +650,8 @@ public class AfkFishingHelperPlugin extends Plugin
 		flashUntil = 0;
 		flashInventoryFull = false;
 		wasFull = false;
+		lastCaughtFish = null;
+		currentActivity = null;
 		resetSession();
 	}
 
