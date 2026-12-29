@@ -1,9 +1,8 @@
 # AFK Fishing Helper
 
-A RuneLite plugin that greys the screen while you are fishing — the
-[AFK Crab Helper](https://github.com/1504681/afk-crab-helper) idea, for
-fishing instead of the Gemstone Crab — and estimates how long until you
-need to do something about it.
+Dim the screen while you AFK fish, with time-to-goal, full-inventory
+and next-level estimates, fish barrel support, spot-gone and
+inventory-full alerts, and per-activity and per-fish controls.
 
 Display-only: it never clicks, moves, or interacts with the game.
 

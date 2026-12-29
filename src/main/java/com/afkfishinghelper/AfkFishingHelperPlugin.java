@@ -35,16 +35,16 @@ import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.overlay.OverlayManager;
 
 /**
- * Greys the screen while fishing (the AFK Crab Helper idea, for fishing)
- * and estimates how long until the inventory fills, the next level, or a
- * configured XP goal - measured live from the current session.
+ * Dim the screen while AFK fishing, with time-to-goal, full-inventory
+ * and next-level estimates, fish barrel support, spot-gone and
+ * inventory-full alerts, and per-activity and per-fish controls.
  *
  * <p>Display-only: it never clicks, moves, or interacts with the game.</p>
  */
 @Slf4j
 @PluginDescriptor(
 	name = "AFK Fishing Helper",
-	description = "Greys the screen while fishing and estimates time to a full inventory, next level, or XP goal",
+	description = "Dim the screen while AFK fishing, with time-to-goal, full-inventory and next-level estimates, fish barrel support, spot-gone and inventory-full alerts, and per-activity and per-fish controls",
 	tags = {"afk", "fishing", "training", "overlay", "distraction", "timer"}
 )
 public class AfkFishingHelperPlugin extends Plugin
